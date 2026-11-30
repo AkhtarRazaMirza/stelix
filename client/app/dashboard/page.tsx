@@ -73,9 +73,18 @@ export default function DashboardPage() {
   useEffect(() => {
     const isFresh =
       dashboardCache && Date.now() - dashboardCache.fetchedAt < CACHE_TTL_MS;
-    if (!isFresh) {
-      loadDashboard(Boolean(dashboardCache));
+
+    if (isFresh) {
+      return;
     }
+
+    // Schedule the initial fetch after the effect commits. This avoids
+    // synchronously cascading a render while preserving stale-cache refresh.
+    const timeoutId = window.setTimeout(() => {
+      void loadDashboard(Boolean(dashboardCache));
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
   }, [loadDashboard]);
 
   const hour = new Date().getHours();
