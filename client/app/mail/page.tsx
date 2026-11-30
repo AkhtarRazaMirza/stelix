@@ -95,7 +95,8 @@ export default function MailPage() {
   }, []);
 
   useEffect(() => {
-    loadList("inbox");
+    const handle = window.setTimeout(() => void loadList("inbox"), 0);
+    return () => window.clearTimeout(handle);
   }, [loadList]);
 
   function handleViewChange(next: MailView) {

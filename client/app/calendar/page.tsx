@@ -128,7 +128,8 @@ export default function CalendarPage() {
   }, []);
 
   useEffect(() => {
-    loadEvents();
+    const handle = window.setTimeout(() => void loadEvents(), 0);
+    return () => window.clearTimeout(handle);
   }, [loadEvents]);
 
   async function handleRefresh() {

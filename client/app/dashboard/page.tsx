@@ -176,7 +176,7 @@ export default function DashboardPage() {
               className="rounded-xl border border-white/10 bg-zinc-900 p-4 text-left transition hover:border-white/20 hover:bg-zinc-800"
             >
               <p className="font-medium">
-                📅 Today's Meetings
+                📅 Today&apos;s Meetings
               </p>
 
               <p className="mt-1 text-xs text-zinc-500">

@@ -87,20 +87,22 @@ export default function SettingsPage() {
     const connected = params.get("connected");
     const error = params.get("error");
 
-    if (connected) {
-      setBanner({
-        type: "success",
-        message: `${providerLabel(connected)} connected successfully.`,
-      });
-    } else if (error) {
-      setBanner({
-        type: "error",
-        message: "Failed to connect. Please try again.",
-      });
-    }
-
     if (connected || error) {
+      const handle = window.setTimeout(() => {
+        if (connected) {
+          setBanner({
+            type: "success",
+            message: `${providerLabel(connected)} connected successfully.`,
+          });
+        } else {
+          setBanner({
+            type: "error",
+            message: "Failed to connect. Please try again.",
+          });
+        }
+      }, 0);
       router.replace("/settings");
+      return () => window.clearTimeout(handle);
     }
   }, [router]);
 
