@@ -77,6 +77,10 @@ jobs:
       # Reproducible install from the committed lockfile.
       - run: npm ci
 
+      - name: Dependency audit diagnostics
+        run: |
+          npm audit --json > /tmp/npm-audit.json || true
+          node -e 'const a=require("/tmp/npm-audit.json"); for (const [name,v] of Object.entries(a.vulnerabilities ?? {})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x==="string"?x:{name:x.name,title:x.title,range:x.range,url:x.url})}))'
       - name: Type-check
         run: npm run typecheck
 
@@ -113,6 +117,10 @@ jobs:
 
       - run: npm ci
 
+      - name: Dependency audit diagnostics
+        run: |
+          npm audit --json > /tmp/npm-audit.json || true
+          node -e 'const a=require("/tmp/npm-audit.json"); for (const [name,v] of Object.entries(a.vulnerabilities ?? {})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x==="string"?x:{name:x.name,title:x.title,range:x.range,url:x.url})}))'
       - name: Lint
         run: npm run lint
 

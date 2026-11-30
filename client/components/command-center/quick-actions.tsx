@@ -72,28 +72,15 @@ export function buildQuickActions({
   ];
 }
 
-function QuickActionsComponent({
-  onCompose,
-  onCreateEvent,
-  onScheduleMeeting,
-  onOpenInbox,
-  onOpenCalendar,
-}: QuickActionsProps) {
+function QuickActionsComponent(props: QuickActionsProps) {
   const actions = useMemo(
-    () =>
-      buildQuickActions({
-        onCompose,
-        onCreateEvent,
-        onScheduleMeeting,
-        onOpenInbox,
-        onOpenCalendar,
-      }),
+    () => buildQuickActions(props),
     [
-      onCompose,
-      onCreateEvent,
-      onScheduleMeeting,
-      onOpenInbox,
-      onOpenCalendar,
+      props.onCompose,
+      props.onCreateEvent,
+      props.onScheduleMeeting,
+      props.onOpenInbox,
+      props.onOpenCalendar,
     ]
   );
 

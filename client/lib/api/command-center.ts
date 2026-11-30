@@ -3,6 +3,7 @@ import { getEventsList } from "./calendar";
 import { getIntegrations } from "./integrations";
 import {
   getOrLoadCommandCenterCache,
+  type CommandCenterCacheKey,
 } from "./command-center-cache";
 import type { EmailSummary } from "@/types/gmail";
 import type { EventSummary } from "@/types/calendar";
