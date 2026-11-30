@@ -1,256 +1,276 @@
-# Stelix Command Center
+# Stelix — AI Productivity Command Center
 
-Stelix Command Center is a productivity workspace that brings Gmail, Google Calendar, and AI-assisted workflows into a single application.
+Stelix is a full-stack productivity workspace that brings Gmail, Google Calendar, and AI-assisted workflows into one interface. It is designed around the way work actually happens: an email leads to a meeting, a meeting creates follow-ups, and those actions should not require constantly switching between separate tools.
 
-The project started from a simple observation: a surprising amount of our work happens between email and calendar. A typical workflow often involves reading an email, checking availability, creating a calendar event, sending a follow-up, and then returning to the inbox again. None of these steps are particularly difficult, but constantly switching between tools creates unnecessary friction.
+The application connects to users' Google services and provides a unified place to manage email, schedule events, review daily activity, and ask an AI assistant for productivity summaries.
 
-I wanted to explore whether those workflows could be handled from one place while keeping the flexibility and reliability of the tools people already use. Instead of replacing Gmail or Google Calendar, Stelix sits on top of them and provides a more workflow-focused experience.
+> **Project note:** Stelix is a portfolio and learning project. This README documents implemented code and development workflows; external OAuth, email, AI, database, and deployment configuration must be supplied and verified independently before running it in a real environment.
 
-Built with Next.js, Express, PostgreSQL, TypeScript, and Corsair integrations, Stelix is an experiment in building a modern command center for communication, scheduling, and productivity.
+## Core Features
 
+### Unified workspace
+- Dashboard with email activity, upcoming meetings, connected integrations, and daily overview
+- Command Center with quick actions, productivity widgets, recent activity, and command palette
+- Progressive loading, loading skeletons, and error/empty states across key views
 
-## Why I Built This
+### Gmail
+- Connect a Google account through the integration flow
+- Browse inbox and sent messages
+- Search email and open message details
+- Compose and send email
+- Reply workflow in the mail interface
 
-Most productivity tools are designed around data.
+### Google Calendar
+- Month, week, day, and agenda views
+- List and search calendar events
+- Create, edit, reschedule, and delete events
+- View event details, attendees, and meeting information
 
-Email applications manage emails.
+### AI productivity assistant
+- Natural-language intent classification using Groq
+- Inbox summaries and email overviews
+- Calendar and upcoming-meeting summaries
+- Daily focus and priority-oriented responses
+- Conversation history persisted in PostgreSQL
 
-Calendar applications manage events.
+The assistant currently classifies requests into focus, summarize, calendar, email, and unknown intents. It is a productivity assistant for these supported workflows, not a general-purpose autonomous agent.
 
-Task applications manage tasks.
+### Accounts and integrations
+- Email/password registration and login
+- Google OAuth sign-in
+- Email verification and password reset flows
+- JWT authentication using HTTP-only cookies
+- Profile updates and avatar uploads
+- Connect and disconnect Gmail / Google Calendar integrations
 
-In reality, work doesn't happen in separate categories. A meeting usually starts with an email. An email often requires a follow-up meeting. Decisions made in meetings generate new actions and conversations.
+## Screens and Routes
 
-I wanted to build something that focuses on workflows rather than individual tools.
+| Route | Purpose |
+|---|---|
+| `/` | Landing page |
+| `/login`, `/signup` | Authentication |
+| `/dashboard` | Productivity overview |
+| `/command-center` | Unified workspace and quick actions |
+| `/inbox`, `/mail` | Email browsing and message workflows |
+| `/calendar` | Calendar and event management |
+| `/assistant`, `/agent` | AI assistant interfaces |
+| `/settings` | Profile and integration settings |
 
-The goal of Stelix is to reduce context switching and make common productivity actions faster by bringing communication, scheduling, and AI assistance into a single workspace.
+## Technology Stack
 
+| Area | Technologies |
+|---|---|
+| Frontend | Next.js 16 (App Router), React 19, TypeScript |
+| UI | Tailwind CSS v4, Radix UI, shadcn-based components, Lucide |
+| Forms and validation | React Hook Form, Zod |
+| Backend | Node.js 22, Express 5, TypeScript |
+| Database | PostgreSQL, Drizzle ORM |
+| Authentication | JWT, bcrypt, Google OAuth |
+| Google integrations | Corsair SDK, Gmail API, Google Calendar API |
+| AI | Groq SDK, Llama 3.3 70B Versatile |
+| Email | Resend |
+| Media | Cloudinary |
+| Testing | Vitest |
+| CI | GitHub Actions |
 
-## What It Can Do
+## Architecture
 
-### Email Management
+The repository is split into two independently installed applications:
 
-Users can connect their Gmail account and manage their inbox directly from the application.
-
-Current functionality includes:
-
-- Viewing inbox messages
-- Reading email threads
-- Searching emails
-- Composing new emails
-- Sending emails
-
-### Calendar Management
-
-Google Calendar is integrated directly into the workspace.
-
-Users can:
-
-- View upcoming events
-- Create calendar events
-- Update existing events
-- Remove events when plans change
-
-### AI Assistant
-
-The AI assistant provides a natural language interface for common productivity workflows.
-
-For example:
-
-> Schedule a meeting with john@example.com tomorrow at 4 PM and send them a confirmation email.
-
-Instead of manually navigating between different interfaces, users can describe what they want to do and let the assistant handle the workflow.
-
-### Unified Workspace
-
-The dashboard provides a central place to view:
-
-- Email activity
-- Upcoming meetings
-- Daily priorities
-- Recent actions
-
-## Tech Stack
-
-### Frontend
-
-* Next.js (App Router)
-* React
-* TypeScript
-* Tailwind CSS
-* React Hook Form
-* Zod
-
-### Backend
-
-* Express.js
-* TypeScript
-* REST API Architecture
-* JWT Authentication
-
-### Database
-
-* PostgreSQL
-* Drizzle ORM
-
-### Integrations
-
-* Corsair
-* Gmail
-* Google Calendar
-
-### AI
-
-* Groq
-* AI-powered workflow execution
-* Natural language command processing
-
-
-## Project Structure
+- **Client:** Next.js App Router application. It contains route pages, UI components, hooks, API helpers, and client-side authentication/provider setup.
+- **Server:** Express API. Its layered structure separates routes, controllers, services, repositories, validation, middleware, and database access.
 
 ```text
-client/
-├── app/
-│   ├── agent/
-│   ├── assistant/
-│   ├── calendar/
-│   ├── command-center/
-│   ├── dashboard/
-│   ├── inbox/
-│   ├── login/
-│   ├── mail/
-│   ├── settings/
-│   └── signup/
-│
-├── components/
-│   ├── agent/
-│   ├── calendar/
-│   ├── command-center/
-│   ├── email/
-│   ├── landing/
-│   ├── layout/
-│   ├── mail/
-│   └── ui/
-│
-├── hooks/
-├── lib/
-└── types/
-
-server/
-└── src/
-    ├── agents/
-    ├── config/
-    ├── controllers/
-    ├── db/
-    ├── middleware/
-    ├── repositories/
-    ├── routes/
-    └── services/
+stelix/
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── client/
+│   ├── app/
+│   ├── components/
+│   ├── hooks/
+│   ├── lib/
+│   ├── types/
+│   └── .env.example
+├── server/
+│   ├── src/
+│   │   ├── agents/
+│   │   ├── config/
+│   │   ├── controllers/
+│   │   ├── db/
+│   │   ├── middleware/
+│   │   ├── models/
+│   │   ├── repositories/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   ├── tests/
+│   │   └── validations/
+│   └── .env.example
+└── README.md
 ```
 
+## Getting Started
 
-## Running Locally
+### Prerequisites
 
-### Clone the Repository
+- Node.js **22.x** (the server package declares `>=22 <23`)
+- npm
+- PostgreSQL database
+- Google OAuth credentials
+- Corsair credentials for Gmail and Calendar integrations
+- Groq API key for AI features
+
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/AkhtarRazaMirza/stelix.git
 cd stelix
 ```
 
-### Install Dependencies
-
-Client:
-
-```bash
-cd client
-npm install
-```
-
-Server:
+### 2. Configure the backend
 
 ```bash
 cd server
 npm install
+cp .env.example .env
 ```
 
-### Environment Variables
+Set the required values in `server/.env`. The main configuration groups are:
 
-Server:
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `PORT` | API port (example: `8000`) |
+| `APP_URL` | Frontend URL used by auth redirects |
+| `CORS_ORIGIN` | Allowed frontend origin(s) |
+| `JWT_ACCESS_TOKEN_SECRET` | Access-token signing secret |
+| `JWT_EMAIL_VARIFICATION_TOKEN_SECRET` | Email-verification token secret |
+| `JWT_PASSWORD_RESET_SECRET` | Password-reset token secret |
+| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | Google sign-in credentials |
+| `GOOGLE_OAUTH_REDIRECT_URI` | Google sign-in callback URL |
+| `CORSAIR_OAUTH_REDIRECT_URI` | Gmail / Calendar integration callback URL |
+| `CORSAIR_DEV_KEY` / `CORSAIR_KEK` | Corsair integration credentials and encryption key |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Avatar image uploads |
+| `RESEND_API_KEY` / `EMAIL_FROM` | Verification, reset, and transactional email |
+| `GROQ_API_KEY` | AI assistant |
+| `TAVILY_API_KEY` | Optional search-provider configuration |
+
+The complete variable list and cookie options are documented in [server/.env.example](server/.env.example). Use unique, randomly generated secrets and never commit real credentials.
+
+### 3. Prepare the database
+
+Create a PostgreSQL database and set its connection string in `DATABASE_URL`. From the server directory, run the repository's migration command:
+
+```bash
+npm run db-migrate
+```
+
+### 4. Configure the frontend
+
+Open a second terminal:
+
+```bash
+cd client
+npm install
+cp .env.example .env.local
+```
+
+Set the frontend environment values:
 
 ```env
-DATABASE_URL=
-
-JWT_SECRET=
-
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-
-CORSAIR_API_KEY=
-
-GROQ_API_KEY=
+NEXT_PUBLIC_API_URL=http://localhost:8000/api
+NEXT_PUBLIC_GOOGLE_CLIENT_ID=your-google-oauth-client-id
 ```
 
-### Start Development Servers
+Only public client configuration belongs in `NEXT_PUBLIC_*` variables. Never place server secrets in the frontend environment.
 
-Backend:
+### 5. Start the applications
+
+Start the API from the server directory:
 
 ```bash
-cd server
 npm run dev
 ```
 
-Frontend:
+Start the frontend from the client directory:
 
 ```bash
-cd client
 npm run dev
 ```
 
+The example local URLs are:
 
-## Challenges & Lessons Learned
+- Frontend: http://localhost:3000
+- API: http://localhost:8000
 
-One of the most interesting parts of this project was working with real-world integrations.
+Ensure the Google OAuth redirect URLs, Corsair callback URL, `APP_URL`, and `CORS_ORIGIN` match your local configuration.
 
-Connecting Gmail and Google Calendar sounds straightforward at first, but handling authentication flows, permissions, synchronization, and workflow orchestration introduced challenges that don't exist in isolated applications.
+## Development Commands
 
-The project also reinforced the importance of designing around user workflows rather than individual features. Many productivity tools solve specific problems well, but the experience often breaks down when users need to move between systems.
+### Server
 
-Building Stelix helped me gain practical experience with:
+| Command | Description |
+|---|---|
+| `npm run dev` | Start the TypeScript watch development server |
+| `npm run build` | Compile TypeScript |
+| `npm start` | Run the compiled server |
+| `npm run typecheck` | Type-check without emitting files |
+| `npm test` | Run Vitest tests |
+| `npm run test:watch` | Run tests in watch mode |
+| `npm run db-generate` | Generate Drizzle migrations |
+| `npm run db-migrate` | Apply Drizzle migrations |
+| `npm run db-studio` | Open Drizzle Studio |
 
-- OAuth authentication flows
-- Third-party integrations
-- API design
-- Database modeling
-- AI-assisted workflows
-- Full-stack TypeScript development
+### Client
 
+| Command | Description |
+|---|---|
+| `npm run dev` | Start Next.js development server |
+| `npm run build` | Build the production application |
+| `npm start` | Start the production server |
+| `npm run lint` | Run ESLint |
 
-## Things I'd Like To Improve
+## Testing and Continuous Integration
 
-There are still several areas I would like to explore if development continues.
+The backend test suite uses Vitest. Run it from `server/`:
 
-Some ideas include:
+```bash
+npm test
+npm run typecheck
+npm run build
+```
 
-- AI-powered email prioritization
-- Meeting preparation summaries
-- Real-time updates through webhooks
-- Persistent memory for the assistant
-- More advanced workflow automation
-- Keyboard-first productivity shortcuts
-- Semantic search across emails and events
+The GitHub Actions workflow in `.github/workflows/ci.yml` runs on pushes and pull requests targeting `main`. It provisions PostgreSQL for the backend job, then runs server type-checking, migrations, tests, and build. The client job installs dependencies, runs ESLint, and builds the Next.js application.
 
+A green CI run verifies the checks in that workflow; it does not by itself verify live third-party OAuth credentials, provider quotas, production secrets, or deployment configuration.
 
-## Final Thoughts
+## Security and Configuration Notes
 
-This project started as an experiment around email and calendar workflows, but it gradually became a deeper exploration of how AI can work alongside existing tools instead of trying to replace them.
+- Keep server credentials in `server/.env`; do not commit real secrets.
+- Authentication uses bcrypt password hashing and JWTs in HTTP-only cookies.
+- The server includes request validation and security middleware; the frontend configures a Content Security Policy and related response headers.
+- Cookie, CORS, OAuth callback, and CSP settings must be aligned with the actual frontend and API origins in each environment.
+- Review provider permissions and test account isolation before connecting real user accounts.
 
-The current version demonstrates how Gmail, Google Calendar, and AI-assisted actions can be combined into a single workspace while maintaining a familiar workflow for users.
+## What I Learned
 
-There is still plenty of room to expand the idea, but building Stelix provided valuable experience with integrations, backend architecture, workflow design, and modern AI-powered product development.
+Building Stelix involved working across several real-world full-stack concerns:
+
+- Designing a layered Express API and PostgreSQL data model
+- Implementing authentication, OAuth callbacks, and cookie-based sessions
+- Integrating Gmail and Google Calendar through a provider SDK
+- Building AI-assisted workflows around real application data
+- Managing environment-specific configuration and browser security policies
+- Writing backend tests and adding CI checks with a PostgreSQL service
 
 ## Author
 
-Akhtar Raza
+**Akhtar Raza Mirza**
 
-Built for the Corsair Command Center Builder Challenge.
+- Portfolio: https://www.akhtarraza.in/
+- GitHub: https://github.com/AkhtarRazaMirza
+- LinkedIn: https://www.linkedin.com/in/akhtarraza-dev/
+
+---
+
+If you find an issue or have a suggestion, feel free to open a GitHub issue or pull request.
