@@ -276,13 +276,13 @@ export function useCommandCenter(): CommandCenterState {
     mounted.current = true;
 
     const fresh = cache && Date.now() - cache.fetchedAt < CACHE_TTL_MS;
-    if (!fresh) {
-      // No cache → cold load; stale cache → background revalidate.
-      load(Boolean(cache));
-    }
+    const handle = !fresh
+      ? window.setTimeout(() => void load(Boolean(cache)), 0)
+      : undefined;
 
     return () => {
       mounted.current = false;
+      if (handle !== undefined) window.clearTimeout(handle);
     };
   }, [load]);
 

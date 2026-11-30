@@ -83,13 +83,15 @@ export function CommandPalette({
 
   // Reset state whenever the palette opens.
   useEffect(() => {
-    if (open) {
+    if (!open) return;
+
+    const handle = window.setTimeout(() => {
       setQuery("");
       setActiveIndex(0);
       setRemote({ items: [], loading: false });
-      const handle = setTimeout(() => inputRef.current?.focus(), 10);
-      return () => clearTimeout(handle);
-    }
+      inputRef.current?.focus();
+    }, 10);
+    return () => window.clearTimeout(handle);
   }, [open]);
 
   // Live search over Gmail + Calendar, reusing existing search endpoints.
@@ -97,8 +99,11 @@ export function CommandPalette({
     const trimmed = debouncedQuery.trim();
 
     if (!open || trimmed.length < 2) {
-      setRemote({ items: [], loading: false });
-      return;
+      const handle = window.setTimeout(
+        () => setRemote({ items: [], loading: false }),
+        0
+      );
+      return () => window.clearTimeout(handle);
     }
 
     if (!gmailConnected && !calendarConnected) {
@@ -106,7 +111,10 @@ export function CommandPalette({
     }
 
     const id = ++requestId.current;
-    setRemote((prev) => ({ ...prev, loading: true }));
+    const loadingHandle = window.setTimeout(
+      () => setRemote((prev) => ({ ...prev, loading: true })),
+      0
+    );
 
     Promise.allSettled([
       gmailConnected ? searchEmails(trimmed) : Promise.resolve(null),
@@ -144,6 +152,7 @@ export function CommandPalette({
         }
       }
 
+      window.clearTimeout(loadingHandle);
       setRemote({ items, loading: false });
     });
   }, [
@@ -175,9 +184,12 @@ export function CommandPalette({
 
   // Keep the active index within bounds as results change.
   useEffect(() => {
-    setActiveIndex((prev) =>
-      allItems.length === 0 ? 0 : Math.min(prev, allItems.length - 1)
-    );
+    const handle = window.setTimeout(() => {
+      setActiveIndex((prev) =>
+        allItems.length === 0 ? 0 : Math.min(prev, allItems.length - 1)
+      );
+    }, 0);
+    return () => window.clearTimeout(handle);
   }, [allItems.length]);
 
   const runSelection = useCallback(

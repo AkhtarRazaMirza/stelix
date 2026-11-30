@@ -48,8 +48,7 @@ export function getOrLoadCommandCenterCache<T>(
   if (entry.inFlightPromise) return entry.inFlightPromise;
 
   const generation = entry.generation;
-  let request: Promise<T>;
-  request = load()
+  const request = load()
     .then((data) => {
       // Invalidations while a request runs cannot repopulate stale data.
       if (entry.generation === generation) {
