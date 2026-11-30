@@ -52,9 +52,12 @@ export function EmailViewer({ email, onReply }: EmailViewerProps) {
 
       <div className="flex-1 overflow-y-auto p-6">
         {email.htmlBody ? (
-          <div
-            className="prose prose-invert max-w-none text-sm text-zinc-200 [&_a]:text-blue-400"
-            dangerouslySetInnerHTML={{ __html: email.htmlBody }}
+          <iframe
+            title="Email message content"
+            sandbox=""
+            referrerPolicy="no-referrer"
+            srcDoc={email.htmlBody}
+            className="h-full min-h-[24rem] w-full rounded-lg border-0 bg-white"
           />
         ) : (
           <pre className="whitespace-pre-wrap break-words font-sans text-sm text-zinc-200">
