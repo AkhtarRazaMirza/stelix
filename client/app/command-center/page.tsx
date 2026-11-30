@@ -27,8 +27,6 @@ import { UpcomingMeetings } from "@/components/command-center/upcoming-meetings"
 import { ProductivitySummary } from "@/components/command-center/productivity-summary";
 import { ActivityFeed } from "@/components/command-center/activity-feed";
 import { AiAssistantPanel } from "@/components/command-center/ai-assistant-panel";
-import { CommandCenterLoadingState } from "@/components/command-center/loading-state";
-import { CommandCenterErrorState } from "@/components/command-center/error-state";
 import type { CommandItem } from "@/components/command-center/command-palette";
 
 const ComposeEmailModal = dynamic(
