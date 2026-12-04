@@ -85,8 +85,13 @@ export function serverConfig() {
     }
   });
 
-  // Global rate limit: 100 requests per minute per user/IP
-  app.use(rateLimit({ windowMs: 60_000, maxRequests: 100 }));
+  // Global rate limit: generous for multi-module SPA navigations while protecting endpoints
+  app.use(
+    rateLimit({
+      windowMs: 60_000,
+      maxRequests: env.NODE_ENV === "production" ? 240 : 1000,
+    })
+  );
 
   // CSRF protection for cookie-authenticated, state-changing requests. Placed
   // after cookieParser (needs req.cookies) and CORS (OPTIONS preflight is a

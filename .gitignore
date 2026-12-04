@@ -55,3 +55,8 @@ coverage/
 
 # Documentation and Reports
 docs/
+
+# Playwright artifacts
+playwright-report/
+test-results/
+blob-report/

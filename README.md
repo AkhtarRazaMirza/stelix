@@ -1,256 +1,140 @@
-# Stelix Command Center
+# Stelix — Unified Personal Productivity Operating System
 
-Stelix Command Center is a productivity workspace that brings Gmail, Google Calendar, and AI-assisted workflows into a single application.
+Stelix is a personal operating system for work, focus, and everyday life — uniting Gmail, Google Calendar, AI-assisted workflows, task management, Pomodoro focus tracking, personal finance and budgets, bookmarks, habit streaks, quick capture notes, daily reviews, and weather telemetry in one cohesive application.
 
-The project started from a simple observation: a surprising amount of our work happens between email and calendar. A typical workflow often involves reading an email, checking availability, creating a calendar event, sending a follow-up, and then returning to the inbox again. None of these steps are particularly difficult, but constantly switching between tools creates unnecessary friction.
+## Why Stelix Exists
 
-I wanted to explore whether those workflows could be handled from one place while keeping the flexibility and reliability of the tools people already use. Instead of replacing Gmail or Google Calendar, Stelix sits on top of them and provides a more workflow-focused experience.
+Most productivity tools split your life into disconnected silos: an email client here, a calendar there, a separate task board, a timer tab, and an expense sheet. In reality, work and personal life flow together: an email generates a task, a task gets scheduled on your calendar, a Pomodoro session logs focus against that task, and end-of-day reviews capture what actually shipped.
 
-Built with Next.js, Express, PostgreSQL, TypeScript, and Corsair integrations, Stelix is an experiment in building a modern command center for communication, scheduling, and productivity.
+Stelix brings those workflows under one account, one PostgreSQL database, one Express REST API, and one consistent Next.js interface — without discarding Gmail, Google Calendar, or AI assistant workflows.
 
+## Architecture Overview
 
-## Why I Built This
+- **Frontend (`client/`):** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Radix UI (`shadcn/ui`), Recharts, Sonner, Playwright + Axe E2E suite.
+- **Backend (`server/`):** Express 5, TypeScript, Zod validation, JWT + Google OAuth authentication, CSRF protection, per-route rate limiting, Corsair integrations (Gmail & Google Calendar), Groq AI agent with 9 productivity tools alongside email/calendar tools.
+- **Database (`server/drizzle/`):** PostgreSQL + Drizzle ORM under one shared `users` identity (`uuid` primary key with strict multi-tenant `user_id` ownership and cascade deletion).
 
-Most productivity tools are designed around data.
+## Core Modules & Capabilities
 
-Email applications manage emails.
+### Workspace & AI Command Center (`/command-center`, `/dashboard`, `/mail`, `/inbox`, `/assistant`, `/agent`)
+- **Command Center & AI Assistant:** Natural-language command bar (`Ctrl/Cmd + K`) and Groq-powered AI agent able to read/send emails, schedule/update meetings, summarize daily productivity, create/complete/delete tasks, start focus timers, inspect budget utilization, check habit status, and capture quick notes.
+- **Unified Overview Dashboard (`/dashboard`):** Cross-module KPIs, date-range filters (`Today`, `7d`, `30d`, `90d`, `Custom`), spending charts, overdue/active task queues, Gmail & Google Calendar summaries, weather snapshot, and recent notes.
 
-Calendar applications manage events.
+### Personal Productivity Modules (`/tasks`, `/focus`, `/finance`, `/bookmarks`, `/habits`, `/notes`, `/weather`, `/calendar`)
+- **Tasks & Workflows (`/tasks`):** Kanban board (`Todo`, `In Progress`, `Done`) and accessible table view, priorities, deadlines with overdue indicators, tags, notes, recurring task scheduling (`daily`, `weekly`, `monthly`), search/filters, sorting, and bulk status updates.
+- **Focus & Pomodoro Timer (`/focus`):** Server-authoritative timestamp state (`targetEndAt`) that survives reloads and sleep without relying on `setInterval` alone, task linking, configurable durations, auto-switching, sound chimes, browser notifications, 7-day focus chart, and session history.
+- **Finance & Budgets (`/finance`):** Manual income and expense ledger (default `INR`, configurable in settings), monthly budgets per category with utilization warnings, Recharts category & cashflow charts, and CSV export.
+- **Bookmarks (`/bookmarks`):** Folder & tag organization, favorites, full-text search, normalized per-user duplicate URL prevention (`409 Conflict`), safe `rel="noopener noreferrer"` outbound links, and CSV export.
+- **Habits & Daily Streaks (`/habits`):** Daily habit toggles across a 7-day grid, weekly targets, automatic streak tracking, color coding, and archive/restore support.
+- **Quick Capture & Daily Review (`/notes`):** Frictionless inbox capture, 1-click **Convert to Task** transactions, searchable notes, and end-of-day reflection logs with mood tracking.
+- **Unified Calendar & Planner (`/calendar`):** Combines Google Calendar meetings, local personal planner time blocks, and task deadlines on Month, Week, Day, and Agenda views — usable even before linking Google Calendar.
+- **Weather Forecast (`/weather`):** Server-proxied OpenWeatherMap current conditions and 5-day forecast with 10-minute caching, geolocation support, `°C`/`°F` unit switching, and graceful unconfigured fallback when `OWM_API_KEY` is omitted.
+- **Settings & Data Portability (`/settings`):** Profile management, currency/timezone/weather/Pomodoro preferences, Gmail & Google Calendar OAuth controls, full JSON workspace archive download, CSV exports, and permanent account deletion.
 
-Task applications manage tasks.
-
-In reality, work doesn't happen in separate categories. A meeting usually starts with an email. An email often requires a follow-up meeting. Decisions made in meetings generate new actions and conversations.
-
-I wanted to build something that focuses on workflows rather than individual tools.
-
-The goal of Stelix is to reduce context switching and make common productivity actions faster by bringing communication, scheduling, and AI assistance into a single workspace.
-
-
-## What It Can Do
-
-### Email Management
-
-Users can connect their Gmail account and manage their inbox directly from the application.
-
-Current functionality includes:
-
-- Viewing inbox messages
-- Reading email threads
-- Searching emails
-- Composing new emails
-- Sending emails
-
-### Calendar Management
-
-Google Calendar is integrated directly into the workspace.
-
-Users can:
-
-- View upcoming events
-- Create calendar events
-- Update existing events
-- Remove events when plans change
-
-### AI Assistant
-
-The AI assistant provides a natural language interface for common productivity workflows.
-
-For example:
-
-> Schedule a meeting with john@example.com tomorrow at 4 PM and send them a confirmation email.
-
-Instead of manually navigating between different interfaces, users can describe what they want to do and let the assistant handle the workflow.
-
-### Unified Workspace
-
-The dashboard provides a central place to view:
-
-- Email activity
-- Upcoming meetings
-- Daily priorities
-- Recent actions
-
-## Tech Stack
-
-### Frontend
-
-* Next.js (App Router)
-* React
-* TypeScript
-* Tailwind CSS
-* React Hook Form
-* Zod
-
-### Backend
-
-* Express.js
-* TypeScript
-* REST API Architecture
-* JWT Authentication
-
-### Database
-
-* PostgreSQL
-* Drizzle ORM
-
-### Integrations
-
-* Corsair
-* Gmail
-* Google Calendar
-
-### AI
-
-* Groq
-* AI-powered workflow execution
-* Natural language command processing
-
-
-## Project Structure
+## Repository Structure
 
 ```text
 client/
 ├── app/
-│   ├── agent/
-│   ├── assistant/
-│   ├── calendar/
-│   ├── command-center/
-│   ├── dashboard/
-│   ├── inbox/
-│   ├── login/
-│   ├── mail/
-│   ├── settings/
-│   └── signup/
-│
-├── components/
-│   ├── agent/
-│   ├── calendar/
-│   ├── command-center/
-│   ├── email/
-│   ├── landing/
-│   ├── layout/
-│   ├── mail/
-│   └── ui/
-│
-├── hooks/
-├── lib/
-└── types/
+│   ├── agent/             # AI Agent workflow page
+│   ├── assistant/         # Conversational assistant
+│   ├── bookmarks/         # Bookmark manager + CSV export
+│   ├── calendar/          # Unified Google Calendar + personal planner + deadlines
+│   ├── command-center/    # Cmd+K command bar & unified widgets
+│   ├── dashboard/         # Unified cross-module analytics overview
+│   ├── finance/           # Income, expenses, monthly budgets & cashflow charts
+│   ├── focus/             # Timestamp-persisted Pomodoro timer & history
+│   ├── habits/            # Habit tracker & streaks
+│   ├── inbox/ & mail/     # Gmail inbox, compose & search
+│   ├── login/ & signup/   # Email/password + Google OAuth views
+│   ├── notes/             # Quick capture inbox, notes & daily review
+│   ├── settings/          # Preferences, integrations, export & account deletion
+│   ├── tasks/             # Kanban & list task manager
+│   └── weather/           # Server-proxied OpenWeatherMap forecast
+└── tests/e2e/             # Playwright end-to-end, Axe & responsive suite
 
 server/
+├── drizzle/               # PostgreSQL SQL migrations (0000 + 0001 unified schema)
 └── src/
-    ├── agents/
-    ├── config/
+    ├── agents/tools/      # Email, Calendar, and Productivity AI tool definitions
     ├── controllers/
-    ├── db/
-    ├── middleware/
-    ├── repositories/
+    ├── middleware/        # Auth, CSRF protection, Zod validation, rate limiting
+    ├── models/            # Drizzle PostgreSQL schema (users, tasks, focus, finance, etc.)
+    ├── repositories/      # Multi-tenant transactional data access layer
     ├── routes/
-    └── services/
+    ├── services/          # Weather proxy, Pomodoro state machine, Gmail/Calendar orchestration
+    ├── tests/             # Vitest unit, DB integration, HTTP & AI tool test suite
+    └── validations/       # Zod schemas & CSV/URL/recurrence utilities
 ```
-
 
 ## Running Locally
 
-### Clone the Repository
+### Prerequisites
+- Node.js 22 (`>=22 <23` recommended)
+- PostgreSQL 15+ (Docker `docker-compose.yml` included)
 
+### Setup
+
+1. Install dependencies:
 ```bash
-git clone https://github.com/AkhtarRazaMirza/stelix.git
-cd stelix
+cd server && npm install
+cd ../client && npm install
 ```
 
-### Install Dependencies
-
-Client:
-
-```bash
-cd client
-npm install
-```
-
-Server:
-
-```bash
-cd server
-npm install
-```
-
-### Environment Variables
-
-Server:
-
+2. Configure environment variables (`server/.env` based on `server/.env.example`, and `client/.env.local` with `NEXT_PUBLIC_API_URL=http://localhost:8000/api`):
 ```env
-DATABASE_URL=
-
-JWT_SECRET=
-
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-
-CORSAIR_API_KEY=
-
-GROQ_API_KEY=
+DATABASE_URL=postgresql://postgres:postgres@localhost:5433/stelix_dev
+CORS_ORIGIN=http://localhost:3000
+GROQ_API_KEY=...
+GOOGLE_OAUTH_CLIENT_ID=...
+GOOGLE_OAUTH_CLIENT_SECRET=...
+GOOGLE_OAUTH_REDIRECT_URI=http://localhost:8000/api/auth/google/callback
+CORSAIR_OAUTH_REDIRECT_URI=http://localhost:8000/api/integrations/callback
+CORSAIR_DEV_KEY=...
+CORSAIR_KEK=...
+OWM_API_KEY= # Optional: enables live OpenWeatherMap weather forecast
 ```
 
-### Start Development Servers
-
-Backend:
-
+3. Apply database migrations:
 ```bash
 cd server
-npm run dev
+npx drizzle-kit migrate
 ```
 
-Frontend:
-
+4. Start backend and frontend:
 ```bash
-cd client
-npm run dev
+# Terminal 1 (Backend on :8000)
+cd server && npm run dev
+
+# Terminal 2 (Frontend on :3000)
+cd client && npm run dev
 ```
 
+## Verification & Testing
 
-## Challenges & Lessons Learned
+- **Backend unit, PostgreSQL integration, HTTP & AI tests:**
+  ```bash
+  cd server
+  npm run typecheck && npm test && npm run build
+  ```
+- **Frontend lint, TypeScript & production build:**
+  ```bash
+  cd client
+  npm run lint && npx tsc --noEmit && npm run build
+  ```
+- **End-to-End Playwright, Accessibility (Axe WCAG 2A/2AA), and Responsive suite:**
+  ```bash
+  cd client
+  PLAYWRIGHT_BASE_URL=http://localhost:3005 npx playwright test
+  ```
 
-One of the most interesting parts of this project was working with real-world integrations.
+## Security Design
 
-Connecting Gmail and Google Calendar sounds straightforward at first, but handling authentication flows, permissions, synchronization, and workflow orchestration introduced challenges that don't exist in isolated applications.
-
-The project also reinforced the importance of designing around user workflows rather than individual features. Many productivity tools solve specific problems well, but the experience often breaks down when users need to move between systems.
-
-Building Stelix helped me gain practical experience with:
-
-- OAuth authentication flows
-- Third-party integrations
-- API design
-- Database modeling
-- AI-assisted workflows
-- Full-stack TypeScript development
-
-
-## Things I'd Like To Improve
-
-There are still several areas I would like to explore if development continues.
-
-Some ideas include:
-
-- AI-powered email prioritization
-- Meeting preparation summaries
-- Real-time updates through webhooks
-- Persistent memory for the assistant
-- More advanced workflow automation
-- Keyboard-first productivity shortcuts
-- Semantic search across emails and events
-
-
-## Final Thoughts
-
-This project started as an experiment around email and calendar workflows, but it gradually became a deeper exploration of how AI can work alongside existing tools instead of trying to replace them.
-
-The current version demonstrates how Gmail, Google Calendar, and AI-assisted actions can be combined into a single workspace while maintaining a familiar workflow for users.
-
-There is still plenty of room to expand the idea, but building Stelix provided valuable experience with integrations, backend architecture, workflow design, and modern AI-powered product development.
+- Cookie-based JWT auth paired with `x-csrf-protection` header validation on state-changing requests.
+- Strict multi-tenant isolation: every query filters by authenticated `req.userId`; all tables cascade on account deletion.
+- URL sanitization & formula-injection CSV escaping on bookmarks/expenses exports.
+- Server-only secrets (`OWM_API_KEY`, `GROQ_API_KEY`, `CORSAIR_KEK`, JWT secrets) never exposed to client bundles.
 
 ## Author
 
-Akhtar Raza
-
-Built for the Corsair Command Center Builder Challenge.
+Akhtar Raza — Built for Stelix Unified Productivity Workspace.

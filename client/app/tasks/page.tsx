@@ -132,7 +132,7 @@ export default function TasksPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [dueFilter, setDueFilter] = useState<string>("all");
-  const [sortBy, setSortBy] = useState<string>("created_desc");
+  const [sortBy, setSortBy] = useState<string>("created");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -448,7 +448,6 @@ export default function TasksPage() {
                   <SelectItem value="overdue">Overdue</SelectItem>
                   <SelectItem value="today">Due Today</SelectItem>
                   <SelectItem value="upcoming">Upcoming</SelectItem>
-                  <SelectItem value="no_deadline">No Deadline</SelectItem>
                 </SelectContent>
               </Select>
 
@@ -460,9 +459,9 @@ export default function TasksPage() {
                   <SelectValue placeholder="Sort" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="created_desc">Newest</SelectItem>
-                  <SelectItem value="deadline_asc">Deadline</SelectItem>
-                  <SelectItem value="priority_desc">Priority</SelectItem>
+                  <SelectItem value="created">Newest</SelectItem>
+                  <SelectItem value="deadline">Deadline</SelectItem>
+                  <SelectItem value="priority">Priority</SelectItem>
                 </SelectContent>
               </Select>
             </div>
