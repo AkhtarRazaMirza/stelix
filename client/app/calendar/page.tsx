@@ -128,7 +128,16 @@ export default function CalendarPage() {
   }, []);
 
   useEffect(() => {
-    loadEvents();
+    let ignore = false;
+    async function fetchCalendar() {
+      if (!ignore) {
+        await loadEvents();
+      }
+    }
+    fetchCalendar();
+    return () => {
+      ignore = true;
+    };
   }, [loadEvents]);
 
   async function handleRefresh() {

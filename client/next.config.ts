@@ -45,15 +45,16 @@ function contentSecurityPolicy(): string {
     "https://accounts.google.com",
     "https://apis.google.com",
     "https://*.googleusercontent.com",
+    "https://va.vercel-scripts.com",
   ].join(" ");
 
   const directives = [
     `default-src 'self'`,
     `script-src ${scriptSrc}`,
-    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
+    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com`,
     `font-src 'self' https://fonts.gstatic.com data:`,
     `img-src 'self' data: blob: https://res.cloudinary.com https://*.googleusercontent.com https://lh3.googleusercontent.com`,
-    `connect-src 'self' ${api} https://accounts.google.com https://apis.google.com data: blob:`,
+    `connect-src 'self' ${api} https://accounts.google.com https://apis.google.com https://va.vercel-scripts.com data: blob:`,
     `frame-src 'self' https://accounts.google.com`,
     `frame-ancestors 'none'`,
     `base-uri 'self'`,

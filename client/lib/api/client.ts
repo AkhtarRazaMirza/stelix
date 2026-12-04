@@ -1,6 +1,6 @@
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ||
-  "http://localhost:8000/api";
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api"
+).replace(/\/+$/, "");
 
 export class ApiError extends Error {
   readonly code: string;
@@ -34,6 +34,7 @@ export async function apiFetch<T>(
   );
 
   if (response.status === 401) {
+    const body = await response.json().catch(() => ({}));
     // Session expired or missing. Redirect to login, preserving the current
     // page as the post-login destination. Guard against SSR and redirect loops
     // (don't redirect if already on an auth page).
@@ -44,7 +45,10 @@ export async function apiFetch<T>(
         window.location.href = `/login?redirect=${encodeURIComponent(pathname)}`;
       }
     }
-    throw new ApiError("Session expired. Please sign in again.", "UNAUTHORIZED");
+    throw new ApiError(
+      body.error ?? "Session expired. Please sign in again.",
+      body.code ?? "UNAUTHORIZED"
+    );
   }
 
   if (!response.ok) {

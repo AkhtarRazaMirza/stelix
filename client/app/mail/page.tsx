@@ -95,7 +95,16 @@ export default function MailPage() {
   }, []);
 
   useEffect(() => {
-    loadList("inbox");
+    let ignore = false;
+    async function fetchMail() {
+      if (!ignore) {
+        await loadList("inbox");
+      }
+    }
+    fetchMail();
+    return () => {
+      ignore = true;
+    };
   }, [loadList]);
 
   function handleViewChange(next: MailView) {

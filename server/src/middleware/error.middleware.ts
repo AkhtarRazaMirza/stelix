@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { ZodError } from "zod";
+import jwt from "jsonwebtoken";
 
 import {
   AppError,
@@ -46,6 +47,20 @@ export function errorMiddleware(
     res.status(validationError.statusCode).json({
       error: validationError.message,
       code: validationError.code,
+    });
+    return;
+  }
+
+  if (error instanceof jwt.JsonWebTokenError || error instanceof jwt.TokenExpiredError) {
+    logger.warn("JWT verification failed", {
+      requestId: authReq.requestId,
+      route: req.path,
+      error: error.message,
+    });
+
+    res.status(401).json({
+      error: "Invalid or expired token",
+      code: "INVALID_TOKEN",
     });
     return;
   }

@@ -15,6 +15,10 @@ export class AuthController {
 
         const result = await authService.createUserWithEmailPassword(req.body);
 
+        if (result.accessToken) {
+            authService.setAuthCookies(res, result.accessToken);
+        }
+
         res.status(201).json({
             user: result.user
         });

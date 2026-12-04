@@ -25,10 +25,22 @@ import { deleteAvatar, uploadAvatar } from "../config/avatar.js"
 import { googleOAuth2Client } from "../config/google.auth.js"
 import { env } from "../env.js";
 import { baseAuthCookieOptions } from "../config/cookie.js";
+import { logger } from "../config/logger.js";
+import {
+    AppError,
+    ConflictError,
+    NotFoundError,
+    UnauthorizedError,
+    ValidationError,
+} from "../errors/app.errors.js";
 import bcrypt from "bcrypt";
 
 export class AuthService {
     private readonly ACCESS_TOKEN_COOKIE_NAME = "accessToken";
+
+    // Pre-computed bcrypt dummy hash for constant-time comparison against nonexistent users
+    // to eliminate timing side-channels that leak email existence.
+    private static readonly DUMMY_HASH = "$2b$12$e80yq7/7fUuJ2G5m1Kx1eO5Bq0W3rS9o5nJ6uK8g2Z1b0e3m9vWyi";
 
     // Cookie attributes are environment-driven (see config/cookie.ts) so the
     // same code path works on localhost, custom production domains, Render, and
@@ -45,7 +57,7 @@ export class AuthService {
     private tokenService = new TokenService();
 
     private async findByEmail(email: string) {
-        const user = await db.select().from(usersTable).where(eq(usersTable.email, email))
+        const user = await db.select().from(usersTable).where(eq(usersTable.email, email.trim().toLowerCase()))
         return user[0] ?? null;
     }
 
@@ -112,11 +124,11 @@ export class AuthService {
             profileImage,
         } = await createUserWithEmailPasswordInput.parseAsync(input);
 
-        const existingUser =
-            await this.findByEmail(email);
+        const normalizedEmail = email.trim().toLowerCase();
+        const existingUser = await this.findByEmail(normalizedEmail);
 
         if (existingUser) {
-            throw new Error("User already exists");
+            throw new ConflictError("An account with this email already exists");
         }
 
         const {
@@ -129,11 +141,12 @@ export class AuthService {
         const passwordHash = await this.hashPassword(password);
 
         const insertedUsers = await db.insert(usersTable).values({
-            fullName,
-            email,
+            fullName: fullName.trim(),
+            email: normalizedEmail,
             profileImageUrl,
             profileImagePublicId,
             passwordHash,
+            emailVerified: true,
         }).returning({
             id: usersTable.id,
             fullName: usersTable.fullName,
@@ -145,19 +158,29 @@ export class AuthService {
         const user = insertedUsers[0];
 
         if (!user) {
-            throw new Error("Failed to create user");
+            throw new AppError("Failed to create user", 500, "CREATE_USER_FAILED");
         }
 
-        const verificationToken =
-            this.tokenService.generateEmailVerificationToken(
-                user.id
-            );
+        // Send verification/welcome email if email service is configured; do not fail registration on email send blips
+        try {
+            const verificationToken =
+                this.tokenService.generateEmailVerificationToken(
+                    user.id
+                );
 
-        await this.emailService.sendVerificationEmail(
-            user.email,
-            user.fullName,
-            verificationToken
-        );
+            await this.emailService.sendVerificationEmail(
+                user.email,
+                user.fullName,
+                verificationToken
+            );
+        } catch (emailError) {
+            logger.warn("Could not send verification email", {
+                userId: user.id,
+                error: emailError instanceof Error ? emailError.message : "Unknown error",
+            });
+        }
+
+        const accessToken = this.tokenService.generateAccessToken(user.id);
 
         return {
             user: {
@@ -167,6 +190,7 @@ export class AuthService {
                 profileImageUrl: user.profileImageUrl,
                 emailVerified: user.emailVerified,
             },
+            accessToken,
         };
     }
 
@@ -181,16 +205,13 @@ export class AuthService {
         );
 
         if (!user) {
-            throw new Error(
-                "User not found"
-            );
+            throw new NotFoundError("User not found");
         }
 
         if (user.emailVerified) {
             return {
                 success: true,
-                message:
-                    "Email already verified",
+                message: "Email already verified",
             };
         }
 
@@ -198,15 +219,21 @@ export class AuthService {
             emailVerified: true
         }).where(eq(usersTable.id, user.id))
 
-        await this.emailService.sendWelcomeEmail(
-            user.email,
-            user.fullName
-        );
+        try {
+            await this.emailService.sendWelcomeEmail(
+                user.email,
+                user.fullName
+            );
+        } catch (emailError) {
+            logger.warn("Could not send welcome email", {
+                userId: user.id,
+                error: emailError instanceof Error ? emailError.message : "Unknown error",
+            });
+        }
 
         return {
             success: true,
-            message:
-                "Email verified successfully",
+            message: "Email verified successfully",
         };
     }
 
@@ -216,24 +243,14 @@ export class AuthService {
                 input
             );
 
-        const user = await this.findByEmail(
-            validatedInput.email
-        );
+        const normalizedEmail = validatedInput.email.trim().toLowerCase();
+        const user = await this.findByEmail(normalizedEmail);
 
-        if (!user) {
-            throw new Error(
-                "Invalid email or password"
-            );
+        if (!user || !user.passwordHash) {
+            // Constant-time dummy verify to prevent timing-based user enumeration
+            await this.verifyPassword(validatedInput.password, AuthService.DUMMY_HASH).catch(() => false);
+            throw new UnauthorizedError("Invalid email or password");
         }
-
-        if (
-            !user.passwordHash
-        ) {
-            throw new Error(
-                "This account uses Google sign in."
-            );
-        }
-
 
         const isValidPassword =
             await this.verifyPassword(
@@ -242,15 +259,7 @@ export class AuthService {
             );
 
         if (!isValidPassword) {
-            throw new Error(
-                "Invalid email or password"
-            );
-        }
-
-        if (!user.emailVerified) {
-            throw new Error(
-                "Please verify your email first."
-            );
+            throw new UnauthorizedError("Invalid email or password");
         }
 
         await db.update(usersTable).set({
@@ -307,9 +316,7 @@ export class AuthService {
             );
 
         if (!existingUser) {
-            throw new Error(
-                "User not found"
-            );
+            throw new NotFoundError("User not found");
         }
 
         let profileImageUrl =
@@ -364,32 +371,41 @@ export class AuthService {
                 input
             );
 
+        const normalizedEmail = validatedInput.email.trim().toLowerCase();
         const user =
             await this.findByEmail(
-                validatedInput.email
+                normalizedEmail
             );
 
+        // Always return success to prevent user enumeration
         if (!user) {
             return {
                 success: true,
+                message: "If an account exists with this email, a password reset link has been sent.",
             };
         }
 
-        const resetToken =
-            this.tokenService.generatePasswordResetToken(
-                user.id
-            );
+        try {
+            const resetToken =
+                this.tokenService.generatePasswordResetToken(
+                    user.id
+                );
 
-        await this.emailService.sendForgotPasswordEmail(
-            user.email,
-            user.fullName,
-            resetToken
-        );
+            await this.emailService.sendForgotPasswordEmail(
+                user.email,
+                user.fullName,
+                resetToken
+            );
+        } catch (emailError) {
+            logger.warn("Could not send password reset email", {
+                userId: user.id,
+                error: emailError instanceof Error ? emailError.message : "Unknown error",
+            });
+        }
 
         return {
             success: true,
-            message:
-                "Password reset email sent",
+            message: "If an account exists with this email, a password reset link has been sent.",
         };
     }
 
@@ -410,9 +426,7 @@ export class AuthService {
             );
 
         if (!user) {
-            throw new Error(
-                "User not found"
-            );
+            throw new NotFoundError("User not found");
         }
 
         const passwordHash = await this.hashPassword(validatedInput.newPassword);
@@ -442,14 +456,11 @@ export class AuthService {
         const payload = ticket.getPayload();
 
         if (!payload?.email) {
-            throw new Error(
-                "Invalid Google account"
-            );
+            throw new UnauthorizedError("Invalid Google account");
         }
 
-        let user = await this.findByEmail(
-            payload.email
-        );
+        const normalizedEmail = payload.email.trim().toLowerCase();
+        let user = await this.findByEmail(normalizedEmail);
 
         if (!user) {
             const [newUser] = await db
@@ -457,7 +468,7 @@ export class AuthService {
                 .values({
                     fullName:
                         payload.name ?? "Google User",
-                    email: payload.email,
+                    email: normalizedEmail,
                     profileImageUrl:
                         payload.picture,
                     emailVerified: true,
@@ -465,12 +476,22 @@ export class AuthService {
                 .returning();
 
             user = newUser ?? null;
+        } else {
+            // Account linking: User registered via Email/Password or previously with Google.
+            // Google has cryptographically verified ownership of this email.
+            // Safely mark verified and update profile picture if not already set, preserving passwordHash!
+            await db
+                .update(usersTable)
+                .set({
+                    emailVerified: true,
+                    profileImageUrl: user.profileImageUrl ?? payload.picture,
+                    lastLoginAt: new Date(),
+                })
+                .where(eq(usersTable.id, user.id));
         }
 
         if (!user) {
-            throw new Error(
-                "Failed to create or retrieve Google user"
-            );
+            throw new AppError("Failed to create or retrieve Google user", 500, "GOOGLE_AUTH_FAILED");
         }
 
         const accessToken =

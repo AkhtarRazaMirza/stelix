@@ -52,7 +52,12 @@ function ProductivitySummaryComponent({
   metrics,
   gmailConnected,
   calendarConnected,
+  loading,
 }: ProductivitySummaryProps) {
+  if (loading) {
+    return <MetricsSkeleton />;
+  }
+
   const tiles: Metric[] = [
     {
       id: "unread",

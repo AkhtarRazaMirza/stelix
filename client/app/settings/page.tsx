@@ -87,19 +87,14 @@ export default function SettingsPage() {
     const connected = params.get("connected");
     const error = params.get("error");
 
-    if (connected) {
-      setBanner({
-        type: "success",
-        message: `${providerLabel(connected)} connected successfully.`,
-      });
-    } else if (error) {
-      setBanner({
-        type: "error",
-        message: "Failed to connect. Please try again.",
-      });
-    }
-
     if (connected || error) {
+      const message = connected
+        ? `${providerLabel(connected)} connected successfully.`
+        : "Failed to connect. Please try again.";
+      const type = connected ? ("success" as const) : ("error" as const);
+      queueMicrotask(() => {
+        setBanner({ type, message });
+      });
       router.replace("/settings");
     }
   }, [router]);

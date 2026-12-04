@@ -84,10 +84,12 @@ export function CommandPalette({
   // Reset state whenever the palette opens.
   useEffect(() => {
     if (open) {
-      setQuery("");
-      setActiveIndex(0);
-      setRemote({ items: [], loading: false });
-      const handle = setTimeout(() => inputRef.current?.focus(), 10);
+      const handle = setTimeout(() => {
+        setQuery("");
+        setActiveIndex(0);
+        setRemote({ items: [], loading: false });
+        inputRef.current?.focus();
+      }, 10);
       return () => clearTimeout(handle);
     }
   }, [open]);
@@ -97,7 +99,9 @@ export function CommandPalette({
     const trimmed = debouncedQuery.trim();
 
     if (!open || trimmed.length < 2) {
-      setRemote({ items: [], loading: false });
+      queueMicrotask(() => {
+        setRemote({ items: [], loading: false });
+      });
       return;
     }
 
@@ -106,7 +110,9 @@ export function CommandPalette({
     }
 
     const id = ++requestId.current;
-    setRemote((prev) => ({ ...prev, loading: true }));
+    queueMicrotask(() => {
+      setRemote((prev) => ({ ...prev, loading: true }));
+    });
 
     Promise.allSettled([
       gmailConnected ? searchEmails(trimmed) : Promise.resolve(null),
@@ -173,12 +179,8 @@ export function CommandPalette({
     [filteredStatic, remote.items]
   );
 
-  // Keep the active index within bounds as results change.
-  useEffect(() => {
-    setActiveIndex((prev) =>
-      allItems.length === 0 ? 0 : Math.min(prev, allItems.length - 1)
-    );
-  }, [allItems.length]);
+  const safeActiveIndex =
+    allItems.length === 0 ? 0 : Math.min(activeIndex, allItems.length - 1);
 
   const runSelection = useCallback(
     (item: CommandItem | undefined) => {
@@ -205,22 +207,22 @@ export function CommandPalette({
         );
       } else if (event.key === "Enter") {
         event.preventDefault();
-        runSelection(allItems[activeIndex]);
+        runSelection(allItems[safeActiveIndex]);
       } else if (event.key === "Escape") {
         event.preventDefault();
         onClose();
       }
     },
-    [allItems, activeIndex, runSelection, onClose]
+    [allItems, safeActiveIndex, runSelection, onClose]
   );
 
   // Scroll the active item into view.
   useEffect(() => {
     const node = listRef.current?.querySelector(
-      `[data-index="${activeIndex}"]`
+      `[data-index="${safeActiveIndex}"]`
     );
     node?.scrollIntoView({ block: "nearest" });
-  }, [activeIndex]);
+  }, [safeActiveIndex]);
 
   if (!open) {
     return null;
@@ -283,7 +285,7 @@ export function CommandPalette({
 
                 {entries.map(({ item, index }) => {
                   const Icon = item.icon;
-                  const active = index === activeIndex;
+                  const active = index === safeActiveIndex;
 
                   return (
                     <button

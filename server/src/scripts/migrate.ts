@@ -31,7 +31,7 @@ async function runMigrations(): Promise<void> {
     connectionString: env.DATABASE_URL,
     max: 1,
     connectionTimeoutMillis: 10_000,
-    ...(env.NODE_ENV === "production"
+    ...(env.NODE_ENV === "production" || env.DATABASE_URL.includes("sslmode") || env.DATABASE_URL.includes("neon.tech")
       ? { ssl: { rejectUnauthorized: false } }
       : {}),
   });

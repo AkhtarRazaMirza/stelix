@@ -274,14 +274,21 @@ export function useCommandCenter(): CommandCenterState {
 
   useEffect(() => {
     mounted.current = true;
+    let ignore = false;
 
     const fresh = cache && Date.now() - cache.fetchedAt < CACHE_TTL_MS;
     if (!fresh) {
       // No cache → cold load; stale cache → background revalidate.
-      load(Boolean(cache));
+      async function fetchCommandCenter() {
+        if (!ignore) {
+          await load(Boolean(cache));
+        }
+      }
+      fetchCommandCenter();
     }
 
     return () => {
+      ignore = true;
       mounted.current = false;
     };
   }, [load]);

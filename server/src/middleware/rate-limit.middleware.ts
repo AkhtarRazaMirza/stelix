@@ -7,25 +7,25 @@ interface RateLimitEntry {
     resetAt: number;
 }
 
-const store = new Map<string, RateLimitEntry>();
-
-function cleanup() {
-    const now = Date.now();
-    for (const [key, entry] of store) {
-        if (now > entry.resetAt) {
-            store.delete(key);
-        }
-    }
-}
-
-setInterval(cleanup, 60_000);
-
 export function rateLimit(options: {
     windowMs?: number;
     maxRequests?: number;
 } = {}) {
     const windowMs = options.windowMs ?? 60_000;
     const maxRequests = options.maxRequests ?? 100;
+    const store = new Map<string, RateLimitEntry>();
+
+    function cleanup() {
+        const now = Date.now();
+        for (const [key, entry] of store) {
+            if (now > entry.resetAt) {
+                store.delete(key);
+            }
+        }
+    }
+
+    const cleanupTimer = setInterval(cleanup, Math.min(windowMs, 60_000));
+    cleanupTimer.unref?.();
 
     return (req: Request, _res: Response, next: NextFunction) => {
         const authReq = req as AuthRequest;
