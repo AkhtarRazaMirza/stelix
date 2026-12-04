@@ -141,7 +141,21 @@ function toEventResource(
 }
 
 const CALENDAR_CACHE_TTL_MS = 15_000;
+const MAX_CALENDAR_CACHE_SIZE = 500;
 const upcomingEventsCache = new Map<string, { events: MappedCalendarEvent[]; fetchedAt: number }>();
+
+function pruneUpcomingCache() {
+  const now = Date.now();
+  for (const [key, entry] of upcomingEventsCache.entries()) {
+    if (now - entry.fetchedAt >= CALENDAR_CACHE_TTL_MS) {
+      upcomingEventsCache.delete(key);
+    }
+  }
+  if (upcomingEventsCache.size > MAX_CALENDAR_CACHE_SIZE) {
+    const firstKey = upcomingEventsCache.keys().next().value;
+    if (firstKey !== undefined) upcomingEventsCache.delete(firstKey);
+  }
+}
 
 export class CalendarService {
   constructor(
@@ -199,6 +213,7 @@ export class CalendarService {
     });
 
     const events = (result.items ?? []).map(mapEvent);
+    pruneUpcomingCache();
     upcomingEventsCache.set(userId, { events, fetchedAt: Date.now() });
     return events;
   }

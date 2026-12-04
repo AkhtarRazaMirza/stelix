@@ -6,6 +6,9 @@ import { googlecalendar } from "@corsair-dev/googlecalendar";
 
 import { env } from "./env.js";
 import { logger } from "./config/logger.js";
+import { getPgSslConfig } from "./config/ssl.js";
+
+const ssl = getPgSslConfig(env.DATABASE_URL, env.NODE_ENV);
 
 // Corsair owns its own pool (separate from the app's drizzle pool). Exported
 // so it can be drained on graceful shutdown alongside the main pool.
@@ -13,10 +16,9 @@ export const corsairPool = new Pool({
   connectionString: env.DATABASE_URL,
   max: 5,
   idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 5_000,
-  ...(env.NODE_ENV === "production" || env.DATABASE_URL.includes("sslmode") || env.DATABASE_URL.includes("neon.tech")
-    ? { ssl: { rejectUnauthorized: false } }
-    : {}),
+  connectionTimeoutMillis: 10_000,
+  statement_timeout: 30_000,
+  ...(ssl ? { ssl } : {}),
 });
 
 // Surface pool-level errors so dropped idle connections don't crash the process.

@@ -10,9 +10,11 @@ interface RateLimitEntry {
 export function rateLimit(options: {
     windowMs?: number;
     maxRequests?: number;
+    maxEntries?: number;
 } = {}) {
     const windowMs = options.windowMs ?? 60_000;
     const maxRequests = options.maxRequests ?? 100;
+    const maxEntries = options.maxEntries ?? 10_000;
     const store = new Map<string, RateLimitEntry>();
 
     function cleanup() {
@@ -35,6 +37,13 @@ export function rateLimit(options: {
         const entry = store.get(key);
 
         if (!entry || now > entry.resetAt) {
+            if (store.size >= maxEntries) {
+                cleanup();
+                if (store.size >= maxEntries) {
+                    const oldestKey = store.keys().next().value;
+                    if (oldestKey !== undefined) store.delete(oldestKey);
+                }
+            }
             store.set(key, { count: 1, resetAt: now + windowMs });
             next();
             return;

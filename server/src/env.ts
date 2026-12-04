@@ -2,18 +2,21 @@ import "dotenv/config";
 import { z } from "zod";
 
 const envSchema = z.object({
-  GOOGLE_OAUTH_CLIENT_ID: z.string().min(1),
-  GOOGLE_OAUTH_CLIENT_SECRET: z.string().min(1),
-  GOOGLE_OAUTH_REDIRECT_URI: z.string().min(1),
+  GOOGLE_OAUTH_CLIENT_ID: z.string().optional().default(""),
+  GOOGLE_OAUTH_CLIENT_SECRET: z.string().optional().default(""),
+  GOOGLE_OAUTH_REDIRECT_URI: z
+    .string()
+    .optional()
+    .default("http://localhost:8000/api/auth/google/callback"),
   CORSAIR_OAUTH_REDIRECT_URI: z
     .string()
     .min(1)
     .default("http://localhost:8000/api/integrations/callback"),
-  CLOUDINARY_CLOUD_NAME: z.string().min(1),
-  CLOUDINARY_API_KEY: z.string().min(1),
-  CLOUDINARY_API_SECRET: z.string().min(1),
-  RESEND_API_KEY: z.string().min(1),
-  EMAIL_FROM: z.string().min(1),
+  CLOUDINARY_CLOUD_NAME: z.string().optional().default(""),
+  CLOUDINARY_API_KEY: z.string().optional().default(""),
+  CLOUDINARY_API_SECRET: z.string().optional().default(""),
+  RESEND_API_KEY: z.string().optional().default(""),
+  EMAIL_FROM: z.string().optional().default(""),
   JWT_ACCESS_TOKEN_SECRET: z.string().min(1),
   JWT_ACCESS_TOKEN_EXPIRES_IN: z.string().min(1),
   JWT_EMAIL_VARIFICATION_TOKEN_SECRET: z.string().min(1),
@@ -25,10 +28,10 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production"]).default("development"),
   PORT: z.coerce.number().default(8000),
   LOGGER_LEVEL: z.enum(["error", "debug", "info"]).optional(),
-  GROQ_API_KEY: z.string().min(1),
-  TAVILY_API_KEY: z.string().min(1),
+  GROQ_API_KEY: z.string().optional().default(""),
+  TAVILY_API_KEY: z.string().optional().default(""),
   OWM_API_KEY: z.string().optional().default(""),
-  CORSAIR_DEV_KEY: z.string().min(1),
+  CORSAIR_DEV_KEY: z.string().optional().default(""),
   CORSAIR_KEK: z.string().min(1),
 
   // Database — previously read via process.env.DATABASE_URL! without
@@ -56,7 +59,7 @@ const envSchema = z.object({
     ),
 });
 
-function createEnv(env: NodeJS.ProcessEnv) {
+export function createEnv(env: NodeJS.ProcessEnv) {
   const safeParseResult = envSchema.safeParse(env);
 
   if (!safeParseResult.success) {

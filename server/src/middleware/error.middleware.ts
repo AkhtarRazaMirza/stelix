@@ -65,6 +65,24 @@ export function errorMiddleware(
     return;
   }
 
+  if (
+    error instanceof SyntaxError &&
+    "status" in error &&
+    (error as { status?: number }).status === 400
+  ) {
+    logger.warn("Malformed JSON request body", {
+      userId: authReq.userId,
+      requestId: authReq.requestId,
+      route: req.path,
+    });
+
+    res.status(400).json({
+      error: "Invalid JSON request body",
+      code: "VALIDATION_ERROR",
+    });
+    return;
+  }
+
   logger.error("Unhandled server error", {
     userId: authReq.userId,
     requestId: authReq.requestId,

@@ -5,7 +5,21 @@ import { EmailService, type MappedEmail } from "./email.service.js";
 import { CalendarService } from "./calendar.service.js";
 
 const SUMMARY_CACHE_TTL_MS = 3 * 60_000;
+const MAX_SUMMARY_CACHE_SIZE = 500;
 const aiSummaryCache = new Map<string, { summary: string; fetchedAt: number; signature: string }>();
+
+function pruneSummaryCache() {
+  const now = Date.now();
+  for (const [key, entry] of aiSummaryCache.entries()) {
+    if (now - entry.fetchedAt >= SUMMARY_CACHE_TTL_MS) {
+      aiSummaryCache.delete(key);
+    }
+  }
+  if (aiSummaryCache.size > MAX_SUMMARY_CACHE_SIZE) {
+    const firstKey = aiSummaryCache.keys().next().value;
+    if (firstKey !== undefined) aiSummaryCache.delete(firstKey);
+  }
+}
 
 export class DashboardService {
   constructor(
@@ -58,15 +72,51 @@ export class DashboardService {
       return res;
     };
 
-    const [emails, events] = await Promise.all([
+    const [emailResult, eventResult] = await Promise.allSettled([
       fetchEmails(),
       fetchEvents(),
     ]);
 
+    const emails =
+      emailResult.status === "fulfilled"
+        ? emailResult.value
+        : (logger.warn("Dashboard email fetch failed, returning empty fallback", {
+            userId,
+            error:
+              emailResult.reason instanceof Error
+                ? emailResult.reason.message
+                : String(emailResult.reason),
+          }),
+          []);
+
+    const events =
+      eventResult.status === "fulfilled"
+        ? eventResult.value
+        : (logger.warn("Dashboard calendar fetch failed, returning empty fallback", {
+            userId,
+            error:
+              eventResult.reason instanceof Error
+                ? eventResult.reason.message
+                : String(eventResult.reason),
+          }),
+          []);
+
     const aiSummaryStart = Date.now();
-    const aiSummary = hasGmail
-      ? await this.getAISummary(userId, emails)
-      : "Connect Gmail to receive AI summaries.";
+    let aiSummary = "Connect Gmail to receive AI summaries.";
+    if (hasGmail) {
+      try {
+        aiSummary = await this.getAISummary(userId, emails);
+      } catch (error) {
+        logger.warn("Dashboard AI summary failed, returning fallback", {
+          userId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        aiSummary =
+          emails.length > 0
+            ? "AI summary is temporarily unavailable. Check your recent emails below."
+            : "No emails found.";
+      }
+    }
     logger.info("[perf] ai summary generation", {
       userId,
       ms: Date.now() - aiSummaryStart,
@@ -149,6 +199,7 @@ Rules:
     const summary = response.choices?.[0]?.message?.content ?? "";
 
     if (summary) {
+      pruneSummaryCache();
       aiSummaryCache.set(userId, {
         summary,
         fetchedAt: Date.now(),

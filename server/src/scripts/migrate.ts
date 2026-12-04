@@ -4,6 +4,7 @@ import { Pool } from "pg";
 
 import { env } from "../env.js";
 import { logger } from "../config/logger.js";
+import { getPgSslConfig } from "../config/ssl.js";
 
 /**
  * Production migration runner.
@@ -27,13 +28,12 @@ import { logger } from "../config/logger.js";
  * exits cleanly in CI / the release phase.
  */
 async function runMigrations(): Promise<void> {
+  const ssl = getPgSslConfig(env.DATABASE_URL, env.NODE_ENV);
   const pool = new Pool({
     connectionString: env.DATABASE_URL,
     max: 1,
-    connectionTimeoutMillis: 10_000,
-    ...(env.NODE_ENV === "production" || env.DATABASE_URL.includes("sslmode") || env.DATABASE_URL.includes("neon.tech")
-      ? { ssl: { rejectUnauthorized: false } }
-      : {}),
+    connectionTimeoutMillis: 15_000,
+    ...(ssl ? { ssl } : {}),
   });
 
   const db = drizzle(pool);

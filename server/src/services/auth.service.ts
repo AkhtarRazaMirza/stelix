@@ -442,6 +442,14 @@ export class AuthService {
     }
 
     public async loginUserWithGoogle(input: LoginUserWithGoogleInput) {
+        if (!env.GOOGLE_OAUTH_CLIENT_ID?.trim()) {
+            throw new AppError(
+                "Google OAuth is not configured on this server",
+                503,
+                "INTEGRATION_NOT_CONFIGURED"
+            );
+        }
+
         const validatedInput =
             await loginUserWithGoogleInput.parseAsync(
                 input

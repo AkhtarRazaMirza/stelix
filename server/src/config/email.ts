@@ -1,7 +1,22 @@
 import { Resend } from "resend";
 import { env } from "../env.js";
+import { AppError } from "../errors/app.errors.js";
 
-const resend = new Resend(env.RESEND_API_KEY);
+let resendClient: Resend | null = null;
+
+function getResendClient(): Resend {
+  if (!env.RESEND_API_KEY?.trim() || !env.EMAIL_FROM?.trim()) {
+    throw new AppError(
+      "Transactional email service is not configured",
+      503,
+      "SERVICE_UNAVAILABLE"
+    );
+  }
+  if (!resendClient) {
+    resendClient = new Resend(env.RESEND_API_KEY);
+  }
+  return resendClient;
+}
 
 export class EmailService {
   private appUrl = env.APP_URL;
@@ -14,7 +29,7 @@ export class EmailService {
     const verificationUrl =
       `${this.appUrl}/verify-email?token=${token}`;
 
-    return resend.emails.send({
+    return getResendClient().emails.send({
       from: env.EMAIL_FROM,
       to: email,
       subject: "Verify your Stellix account",
@@ -50,7 +65,7 @@ export class EmailService {
     const resetUrl =
       `${this.appUrl}/reset-password?token=${token}`;
 
-    return resend.emails.send({
+    return getResendClient().emails.send({
       from: env.EMAIL_FROM,
       to: email,
       subject: "Reset your Stellix password",
@@ -83,7 +98,7 @@ export class EmailService {
     email: string,
     fullName: string
   ) {
-    return resend.emails.send({
+    return getResendClient().emails.send({
       from: env.EMAIL_FROM,
       to: email,
       subject: "Welcome to Stellix",
