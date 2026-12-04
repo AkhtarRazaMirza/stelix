@@ -7,6 +7,7 @@ import { logger } from "../../config/logger.js";
 import { IntegrationRepository } from "../../repositories/integration.repository.js";
 import { ProductivityRepository } from "../../repositories/productivity/productivity.repository.js";
 import { CalendarService } from "../calendar.service.js";
+import { CorsairService } from "../corsair.service.js";
 import { GmailService } from "../gmail.service.js";
 import { WeatherService } from "./weather.service.js";
 import {
@@ -35,7 +36,8 @@ export class ProductivityService {
     private readonly weatherService = new WeatherService(),
     private readonly gmailService = new GmailService(),
     private readonly calendarService = new CalendarService(),
-    private readonly integrationRepo = new IntegrationRepository()
+    private readonly integrationRepo = new IntegrationRepository(),
+    private readonly corsairService = new CorsairService()
   ) {}
 
   // ---- Preferences ----
@@ -288,6 +290,10 @@ export class ProductivityService {
       label?: string;
     }
   ) {
+    if (input.taskId) {
+      await this.repo.assertTaskOwnership(userId, input.taskId);
+    }
+
     const [prefs, current] = await Promise.all([
       this.repo.getPreferences(userId),
       this.repo.getOrCreatePomodoroState(userId),
@@ -377,6 +383,10 @@ export class ProductivityService {
       autoSwitch?: boolean;
     }
   ) {
+    if (input.taskId) {
+      await this.repo.assertTaskOwnership(userId, input.taskId);
+    }
+
     const [prefs, currentState] = await Promise.all([
       this.repo.getPreferences(userId),
       this.repo.getOrCreatePomodoroState(userId),
@@ -864,6 +874,10 @@ export class ProductivityService {
       taskId?: string | null;
     }
   ) {
+    if (input.taskId) {
+      await this.repo.assertTaskOwnership(userId, input.taskId);
+    }
+
     return this.repo.createPlannerEvent(userId, {
       title: input.title,
       description: input.description,
@@ -890,6 +904,10 @@ export class ProductivityService {
       taskId?: string | null;
     }
   ) {
+    if (input.taskId) {
+      await this.repo.assertTaskOwnership(userId, input.taskId);
+    }
+
     const updated = await this.repo.updatePlannerEvent(userId, eventId, {
       ...(input.title !== undefined ? { title: input.title } : {}),
       ...(input.description !== undefined
@@ -939,6 +957,13 @@ export class ProductivityService {
       plannerEventId?: string | null;
     }
   ) {
+    if (input.taskId) {
+      await this.repo.assertTaskOwnership(userId, input.taskId);
+    }
+    if (input.plannerEventId) {
+      await this.repo.assertPlannerEventOwnership(userId, input.plannerEventId);
+    }
+
     return this.repo.createNote(userId, {
       kind: input.kind,
       title: input.title,
@@ -963,6 +988,13 @@ export class ProductivityService {
       plannerEventId?: string | null;
     }
   ) {
+    if (input.taskId) {
+      await this.repo.assertTaskOwnership(userId, input.taskId);
+    }
+    if (input.plannerEventId) {
+      await this.repo.assertPlannerEventOwnership(userId, input.plannerEventId);
+    }
+
     const updated = await this.repo.updateNote(userId, noteId, input);
     if (!updated) throw new NotFoundError("Note not found");
     return updated;
@@ -1078,5 +1110,8 @@ export class ProductivityService {
   async deleteAccount(userId: string) {
     const deleted = await this.repo.deleteUserAccount(userId);
     if (!deleted) throw new NotFoundError("Account not found");
+    this.corsairService.clearConnectionStatusCache(userId);
+    this.gmailService.clearCache?.(userId);
+    this.calendarService.clearCache?.(userId);
   }
 }

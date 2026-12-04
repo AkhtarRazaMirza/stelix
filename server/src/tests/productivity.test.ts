@@ -1,9 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import jwt from "jsonwebtoken";
 import { db } from "../config/db.js";
-import { usersTable } from "../db/schema.js";
-import { ConflictError, NotFoundError } from "../errors/app.errors.js";
+import {
+  corsairAccounts,
+  corsairIntegrations,
+  usersTable,
+} from "../db/schema.js";
+import { ConflictError, NotFoundError, ValidationError } from "../errors/app.errors.js";
 import { ProductivityRepository } from "../repositories/productivity/productivity.repository.js";
 import { ProductivityService } from "../services/productivity/productivity.service.js";
 import { WeatherService } from "../services/productivity/weather.service.js";
@@ -328,6 +332,100 @@ describe("Productivity Services, PostgreSQL Constraints & Tenant Isolation", () 
     const summary = await summaryTool.execute(USER_A, { range: "today" });
     expect(summary.status).toBe("success");
     expect((summary.data.tasks as { total: number }).total).toBe(1);
+  });
+
+  it("blocks cross-tenant taskId/plannerEventId linking, inverted planner updates, archived habit inflation, and deletes Corsair accounts on account deletion", async () => {
+    const taskA = await service.createTask(USER_A, {
+      title: "Alpha Secret Task",
+      description: "",
+      notes: "",
+      status: "todo",
+      priority: "high",
+      category: "Work",
+      tags: [],
+      deadline: null,
+      recurrence: "none",
+    });
+
+    const eventA = await service.createPlannerEvent(USER_A, {
+      title: "Alpha Block",
+      description: "",
+      location: "",
+      startAt: "2026-12-04T10:00:00.000Z",
+      endAt: "2026-12-04T11:00:00.000Z",
+      category: "Personal",
+      allDay: false,
+      taskId: taskA.id,
+    });
+
+    // User B cannot attach User A's taskId or plannerEventId to Pomodoro, Planner, or Notes
+    await expect(
+      service.updatePomodoroState(USER_B, { action: "set_meta", taskId: taskA.id })
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      service.createPlannerEvent(USER_B, {
+        title: "Probe",
+        description: "",
+        location: "",
+        startAt: "2026-12-04T12:00:00.000Z",
+        endAt: "2026-12-04T13:00:00.000Z",
+        category: "Personal",
+        allDay: false,
+        taskId: taskA.id,
+      })
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      service.createNote(USER_B, {
+        kind: "note",
+        title: "Probe",
+        content: "Probe",
+        plannerEventId: eventA.id,
+      })
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    // Inverted planner update (endAt < startAt) rejected with ValidationError
+    await expect(
+      service.updatePlannerEvent(USER_A, eventA.id, {
+        endAt: "2026-12-04T09:00:00.000Z",
+      })
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    // Archiving a habit logged today must exclude it from dashboard completedToday
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const habit = await service.createHabit(USER_A, {
+      name: "Temporary Habit",
+      description: "",
+      color: "emerald",
+      weeklyGoal: 7,
+    });
+    await service.toggleHabitLog(USER_A, habit.id, todayStr);
+    await service.updateHabit(USER_A, habit.id, { archived: true });
+    const dash = await service.getUnifiedDashboard(USER_A, { range: "today" });
+    expect(dash.habits.activeCount).toBe(0);
+    expect(dash.habits.completedToday).toBe(0);
+
+    // Account deletion cleans up corsair_accounts as well as user row
+    const integId = "test-integ-cleanup";
+    await db
+      .insert(corsairIntegrations)
+      .values({ id: integId, name: "gmail-test-cleanup" })
+      .onConflictDoNothing();
+    await db
+      .insert(corsairAccounts)
+      .values({
+        id: "test-acct-cleanup-a",
+        tenantId: USER_A,
+        integrationId: integId,
+      })
+      .onConflictDoNothing();
+
+    await service.deleteAccount(USER_A);
+
+    const remainingAccounts = await db
+      .select()
+      .from(corsairAccounts)
+      .where(eq(corsairAccounts.tenantId, USER_A));
+    expect(remainingAccounts).toHaveLength(0);
   });
 });
 

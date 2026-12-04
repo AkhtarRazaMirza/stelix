@@ -15,6 +15,13 @@
       "when": 1796380724553,
       "tag": "0001_mean_tempest",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796388950993,
+      "tag": "0002_colorful_fabian_cortez",
+      "breakpoints": true
     }
   ]
 }
