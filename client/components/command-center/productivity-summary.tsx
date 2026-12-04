@@ -32,18 +32,18 @@ function MetricTile({ metric }: { metric: Metric }) {
   const Icon = metric.icon;
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#111111] p-5">
+    <div className="rounded-2xl border border-border bg-card p-5">
       <div className="flex items-center justify-between">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-zinc-300">
+        <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-muted/60 text-foreground/80">
           <Icon className="h-4 w-4" />
         </span>
       </div>
 
-      <p className="mt-4 text-3xl font-bold text-white">
+      <p className="mt-4 text-3xl font-bold text-foreground">
         {metric.available ? metric.value : "—"}
       </p>
 
-      <p className="mt-1 text-sm text-zinc-500">{metric.label}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{metric.label}</p>
     </div>
   );
 }

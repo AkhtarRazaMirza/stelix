@@ -64,17 +64,9 @@ export default function MailPage() {
       setSelected(null);
       setSelectedId(null);
 
-      const [integrationsRes, mailRes] = await Promise.allSettled([
-        getIntegrations(),
-        target === "inbox" ? getInbox() : getSentEmails(),
-      ]);
-
-      if (integrationsRes.status === "rejected") {
-        setListState("error");
-        return;
-      }
-
-      const gmail = integrationsRes.value.integrations.find(
+      // Check connection status BEFORE fetching mail so disconnected users do not trigger 404 console errors.
+      const integrationsRes = await getIntegrations();
+      const gmail = integrationsRes.integrations.find(
         (item) => item.provider === "gmail"
       );
 
@@ -83,12 +75,10 @@ export default function MailPage() {
         return;
       }
 
-      if (mailRes.status === "fulfilled") {
-        setEmails(mailRes.value.emails);
-        setListState("ready");
-      } else {
-        setListState("error");
-      }
+      const mailRes =
+        target === "inbox" ? await getInbox() : await getSentEmails();
+      setEmails(mailRes.emails);
+      setListState("ready");
     } catch {
       setListState("error");
     }
@@ -195,8 +185,8 @@ export default function MailPage() {
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#111111] p-1">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1">
             <button
               onClick={() => handleViewChange("inbox")}
               className={`rounded-md px-4 py-1.5 text-sm transition ${
@@ -234,7 +224,7 @@ export default function MailPage() {
 
             <button
               onClick={openCompose}
-              className="flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-medium text-black transition hover:bg-zinc-200"
+              className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90"
             >
               <PenSquare className="h-4 w-4" />
               Compose

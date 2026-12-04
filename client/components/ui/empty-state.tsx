@@ -12,12 +12,12 @@ export function EmptyState({
   children,
 }: EmptyStateProps) {
   return (
-    <div className="rounded-xl border border-dashed border-white/10 p-10 text-center">
-      <h3 className="text-lg font-semibold">
+    <div className="rounded-xl border border-dashed border-border bg-card/50 p-10 text-center">
+      <h3 className="text-lg font-semibold text-foreground">
         {title}
       </h3>
 
-      <p className="mt-2 text-zinc-400">
+      <p className="mt-2 text-muted-foreground">
         {description}
       </p>
 

@@ -42,16 +42,16 @@ export function AiAssistantPanel({
   return (
     <section
       aria-label="AI assistant"
-      className="relative flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-transparent"
+      className="relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card"
     >
-      <div className="flex items-center gap-2.5 border-b border-white/5 p-5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-white">
+      <div className="flex items-center gap-2.5 border-b border-border/60 p-5">
+        <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-300">
           <Sparkles className="h-4 w-4" />
         </span>
 
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-white">Ask Stelix</h3>
-          <p className="truncate text-xs text-zinc-500">
+          <h3 className="text-sm font-semibold text-foreground">Ask Stelix</h3>
+          <p className="truncate text-xs text-muted-foreground">
             Natural language for email &amp; calendar.
           </p>
         </div>

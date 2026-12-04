@@ -53,7 +53,7 @@ test.describe("Stelix Unified Workspace E2E", () => {
     await page.getByRole("button", { name: /create account/i }).click();
 
     await page.waitForURL("**/command-center", { timeout: 20_000 });
-    await expect(page.getByText(/Good (Morning|Afternoon|Evening)/i)).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Good (Morning|Afternoon|Evening)/i })).toBeVisible();
 
     // 2. Unified Overview Dashboard
     await page.goto("/dashboard");

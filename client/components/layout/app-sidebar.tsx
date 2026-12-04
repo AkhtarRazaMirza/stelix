@@ -75,7 +75,7 @@ export function AppSidebar() {
       <button
         onClick={() => setMobileOpen(true)}
         aria-label="Open navigation menu"
-        className="fixed left-4 top-3.5 z-30 rounded-lg border border-white/10 bg-[#111111] p-2 text-zinc-300 md:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+        className="fixed left-4 top-3.5 z-30 rounded-lg border border-border bg-sidebar p-2 text-foreground/80 md:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Menu className="h-5 w-5" />
       </button>
@@ -90,24 +90,24 @@ export function AppSidebar() {
 
       <aside
         aria-label="Sidebar"
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-white/10 bg-[#111111] transition-transform duration-200 md:sticky md:top-0 md:z-auto md:h-screen md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-transform duration-200 md:sticky md:top-0 md:z-auto md:h-screen md:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex items-start justify-between border-b border-white/10 px-5 py-4">
+        <div className="flex items-start justify-between border-b border-sidebar-border px-5 py-4">
           <Link
             href="/command-center"
             onClick={() => setMobileOpen(false)}
-            className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-lg"
+            className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-black">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <Command className="h-4 w-4" />
             </span>
             <div>
-              <span className="block text-base font-semibold tracking-tight text-white">
+              <span className="block text-base font-semibold tracking-tight text-foreground">
                 Stelix
               </span>
-              <span className="block text-[11px] text-zinc-400">
+              <span className="block text-[11px] text-muted-foreground">
                 Productivity OS
               </span>
             </div>
@@ -116,7 +116,7 @@ export function AppSidebar() {
           <button
             onClick={() => setMobileOpen(false)}
             aria-label="Close navigation menu"
-            className="text-zinc-400 transition hover:text-white md:hidden"
+            className="text-muted-foreground transition hover:text-foreground md:hidden"
           >
             <X className="h-5 w-5" />
           </button>
@@ -134,7 +134,7 @@ export function AppSidebar() {
                   type="button"
                   onClick={() => toggleGroup(group.id)}
                   aria-expanded={!isCollapsed}
-                  className="mb-1.5 flex w-full items-center justify-between px-2.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 hover:text-zinc-300"
+                  className="mb-1.5 flex w-full items-center justify-between px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground"
                 >
                   <span>{group.label}</span>
                   {isCollapsed ? (
@@ -156,10 +156,10 @@ export function AppSidebar() {
                           href={item.href}
                           onClick={() => setMobileOpen(false)}
                           aria-current={active ? "page" : undefined}
-                          className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
+                          className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                             active
-                              ? "bg-white/10 font-medium text-white"
-                              : "text-zinc-400 hover:bg-white/5 hover:text-white"
+                              ? "border border-emerald-500/25 bg-emerald-500/10 font-medium text-emerald-200"
+                              : "border border-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                           }`}
                         >
                           <Icon className="h-4 w-4 shrink-0" />

@@ -82,10 +82,10 @@ export default function AssistantPage() {
           description="Use natural language to manage email and calendar."
         />
 
-        <div className="flex h-[600px] flex-col rounded-xl border border-white/10 bg-[#111111]">
-          <div className="flex-1 space-y-4 overflow-y-auto p-6">
+        <div className="flex h-[calc(100vh-13rem)] min-h-[420px] flex-col rounded-xl border border-border bg-card">
+          <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
             {messages.length === 0 && (
-              <p className="text-sm text-zinc-500">
+              <p className="text-sm text-muted-foreground">
                 Try:
                 <br />
                 • Show my emails
@@ -97,9 +97,9 @@ export default function AssistantPage() {
             {messages.map((message) => (
               <div
                 key={message.id}
-                className={`max-w-[80%] rounded-xl p-4 ${message.role === "user"
-                  ? "ml-auto bg-white text-black"
-                  : "bg-white/5"
+                className={`max-w-[85%] rounded-xl p-4 ${message.role === "user"
+                  ? "ml-auto bg-primary text-primary-foreground"
+                  : "bg-muted text-foreground"
                   }`}
               >
                 {message.content}
@@ -107,21 +107,22 @@ export default function AssistantPage() {
             ))}
 
             {loading && (
-              <div className="rounded-xl bg-white/5 p-4">
+              <div className="rounded-xl bg-muted p-4 text-muted-foreground">
                 Thinking...
               </div>
             )}
           </div>
 
-          <div className="border-t border-white/10 p-4">
-            <div className="flex gap-3">
+          <div className="border-t border-border p-3 sm:p-4">
+            <div className="flex min-w-0 gap-2 sm:gap-3">
               <input
                 value={input}
                 onChange={(e) =>
                   setInput(e.target.value)
                 }
+                aria-label="Ask Stelix"
                 placeholder="Ask Stelix..."
-                className="flex-1 rounded-lg border border-white/10 bg-black px-4 py-3 outline-none"
+                className="min-w-0 flex-1 rounded-lg border border-border bg-background/80 px-4 py-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-emerald-500/40"
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
@@ -133,7 +134,7 @@ export default function AssistantPage() {
               <button
                 onClick={handleSend}
                 disabled={loading || !input.trim()}
-                className="rounded-lg bg-white px-4 py-3 text-black disabled:opacity-50"
+                className="shrink-0 rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
               >
                 Send
               </button>

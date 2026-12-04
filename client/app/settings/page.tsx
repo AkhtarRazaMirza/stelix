@@ -249,18 +249,18 @@ export default function SettingsPage() {
           <h3 className="mb-6 text-lg font-semibold">Profile Information</h3>
 
           <div className="grid gap-4 sm:grid-cols-3">
-            <div>
-              <p className="text-sm text-zinc-400">Full Name</p>
-              <p className="mt-1">{user?.full_name}</p>
+            <div className="min-w-0">
+              <p className="text-sm text-muted-foreground">Full Name</p>
+              <p className="mt-1 truncate">{user?.full_name}</p>
             </div>
 
-            <div>
-              <p className="text-sm text-zinc-400">Email Address</p>
-              <p className="mt-1">{user?.email}</p>
+            <div className="min-w-0">
+              <p className="text-sm text-muted-foreground">Email Address</p>
+              <p className="mt-1 break-all">{user?.email}</p>
             </div>
 
-            <div>
-              <p className="text-sm text-zinc-400">Account Created</p>
+            <div className="min-w-0">
+              <p className="text-sm text-muted-foreground">Account Created</p>
               <p className="mt-1">
                 {user?.created_at
                   ? new Date(user.created_at).toLocaleDateString()
@@ -272,15 +272,15 @@ export default function SettingsPage() {
 
         {/* Workspace Preferences */}
         {prefs && (
-          <div className="rounded-xl border border-white/10 bg-[#111111] p-6">
+          <div className="rounded-xl border border-border bg-card p-6">
             <h3 className="mb-6 text-lg font-semibold">
               Workspace Preferences
             </h3>
 
             <form onSubmit={handleSavePreferences} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="space-y-1.5">
-                  <Label>Currency</Label>
+                <div className="space-y-1.5 min-w-0">
+                  <Label htmlFor="pref-currency">Currency</Label>
                   <Select
                     value={prefs.currency}
                     onValueChange={(val) =>
@@ -294,7 +294,11 @@ export default function SettingsPage() {
                       )
                     }
                   >
-                    <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                    <SelectTrigger
+                      id="pref-currency"
+                      aria-label="Currency"
+                      className="w-full border-border bg-background/80 text-foreground"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -307,8 +311,8 @@ export default function SettingsPage() {
                   </Select>
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label>Temperature Unit</Label>
+                <div className="space-y-1.5 min-w-0">
+                  <Label htmlFor="pref-temp-unit">Temperature Unit</Label>
                   <Select
                     value={prefs.tempUnit}
                     onValueChange={(val) =>
@@ -317,7 +321,11 @@ export default function SettingsPage() {
                       )
                     }
                   >
-                    <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                    <SelectTrigger
+                      id="pref-temp-unit"
+                      aria-label="Temperature Unit"
+                      className="w-full border-border bg-background/80 text-foreground"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -364,7 +372,7 @@ export default function SettingsPage() {
         )}
 
         {/* Integrations */}
-        <div className="rounded-xl border border-white/10 bg-[#111111] p-6">
+        <div className="rounded-xl border border-border bg-card p-6">
           <h3 className="mb-6 text-lg font-semibold">Connected Services</h3>
 
           <div className="space-y-4">
@@ -394,7 +402,7 @@ export default function SettingsPage() {
         </div>
 
         {/* Data Export */}
-        <div className="rounded-xl border border-white/10 bg-[#111111] p-6">
+        <div className="rounded-xl border border-border bg-card p-6">
           <h3 className="mb-2 text-lg font-semibold">
             Data Export & Portability
           </h3>
@@ -430,7 +438,7 @@ export default function SettingsPage() {
         </div>
 
         {/* Account */}
-        <div className="rounded-xl border border-white/10 bg-[#111111] p-6">
+        <div className="rounded-xl border border-border bg-card p-6">
           <h3 className="mb-6 text-lg font-semibold">Account</h3>
 
           <div className="flex flex-wrap items-center gap-3">

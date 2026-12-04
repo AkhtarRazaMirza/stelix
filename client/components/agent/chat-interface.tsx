@@ -36,21 +36,21 @@ export function ChatInterface({
       className={`flex flex-col ${
         embedded
           ? ""
-          : "rounded-2xl border border-white/10 bg-[#111111]"
+          : "rounded-2xl border border-border bg-card"
       } ${className}`}
     >
       <div className="flex-1 overflow-y-auto p-4">
         {empty ? (
           <div className="flex h-full flex-col items-center justify-center px-4 py-10 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-white">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-300">
               <Sparkles className="h-5 w-5" />
             </span>
 
-            <h3 className="mt-4 text-base font-semibold text-white">
+            <h3 className="mt-4 text-base font-semibold text-foreground">
               Ask Stelix anything
             </h3>
-            <p className="mt-1 max-w-sm text-sm text-zinc-500">
-              Control your email and calendar with natural language. Try one of
+            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+              Control your email, calendar, tasks, focus, and finances with natural language. Try one of
               these:
             </p>
 
@@ -60,7 +60,7 @@ export function ChatInterface({
                   key={prompt}
                   onClick={() => onSend(prompt)}
                   disabled={loading}
-                  className="rounded-full border border-white/10 bg-white/[0.02] px-3 py-1.5 text-xs text-zinc-400 transition hover:border-white/20 hover:text-white disabled:opacity-50"
+                  className="rounded-full border border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground transition hover:border-emerald-500/30 hover:text-foreground disabled:opacity-50"
                 >
                   {prompt}
                 </button>
@@ -72,7 +72,7 @@ export function ChatInterface({
         )}
       </div>
 
-      <div className="border-t border-white/10 p-3">
+      <div className="border-t border-border p-3">
         <MessageInput onSend={onSend} disabled={loading} />
       </div>
     </div>

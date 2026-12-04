@@ -267,8 +267,12 @@ export default function HabitsPage() {
                       )}
 
                       <div className="flex items-center gap-3 pt-1">
-                        <Progress value={goalPct} className="h-1.5 w-36" />
-                        <span className="text-xs text-zinc-400">
+                        <Progress
+                          aria-label={`${habit.name} weekly goal progress`}
+                          value={goalPct}
+                          className="h-1.5 w-36"
+                        />
+                        <span className="text-xs text-muted-foreground">
                           {habit.completedThisWeek}/{habit.weeklyGoal} this week
                         </span>
                       </div>
@@ -293,7 +297,7 @@ export default function HabitsPage() {
                             {checked ? (
                               <Check className="mt-0.5 h-3.5 w-3.5" />
                             ) : (
-                              <span className="mt-0.5 text-[10px] text-zinc-600">
+                              <span className="mt-0.5 text-[10px] text-muted-foreground">
                                 {day.iso.slice(8)}
                               </span>
                             )}
@@ -360,12 +364,16 @@ export default function HabitsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>Color Accent</Label>
+                <Label htmlFor="habit-color">Color Accent</Label>
                 <Select
                   value={color}
                   onValueChange={(v) => setColor(v as HabitColor)}
                 >
-                  <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                  <SelectTrigger
+                    id="habit-color"
+                    aria-label="Habit color accent"
+                    className="w-full border-border bg-background/80 text-foreground"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

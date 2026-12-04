@@ -393,16 +393,16 @@ export default function CalendarPage() {
         </div>
 
         {/* Source toggles + optional Google Connect prompt */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#111111] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-zinc-400">Layers:</span>
+            <span className="text-xs text-muted-foreground">Layers:</span>
             <button
               type="button"
               onClick={() => setShowPersonal((v) => !v)}
               className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
                 showPersonal
-                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                  : "border border-white/10 text-zinc-500"
+                  ? "border border-emerald-500/30 bg-emerald-500/15 text-emerald-200"
+                  : "border border-border text-muted-foreground hover:text-foreground"
               }`}
             >
               Personal Blocks ({planner?.personalEvents.length ?? 0})
@@ -412,8 +412,8 @@ export default function CalendarPage() {
               onClick={() => setShowTasks((v) => !v)}
               className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
                 showTasks
-                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
-                  : "border border-white/10 text-zinc-500"
+                  ? "border border-amber-500/30 bg-amber-500/15 text-amber-200"
+                  : "border border-border text-muted-foreground hover:text-foreground"
               }`}
             >
               Task Deadlines ({planner?.taskDeadlines.length ?? 0})
@@ -424,8 +424,8 @@ export default function CalendarPage() {
                 onClick={() => setShowGoogle((v) => !v)}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
                   showGoogle
-                    ? "bg-blue-500/20 text-blue-300 border border-blue-500/30"
-                    : "border border-white/10 text-zinc-500"
+                    ? "border border-sky-500/30 bg-sky-500/15 text-sky-200"
+                    : "border border-border text-muted-foreground hover:text-foreground"
                 }`}
               >
                 Google Calendar ({planner?.googleEvents.length ?? 0})
@@ -437,7 +437,7 @@ export default function CalendarPage() {
             <button
               type="button"
               onClick={() => router.push("/settings")}
-              className="inline-flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 hover:text-emerald-200"
             >
               <Link2 className="h-3.5 w-3.5" />
               Connect Google Calendar in Settings

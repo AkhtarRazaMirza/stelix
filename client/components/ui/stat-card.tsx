@@ -14,16 +14,16 @@ export function StatCard({
   return (
     <Card className="p-6">
       <div className="space-y-2">
-        <p className="text-sm text-zinc-400">
+        <p className="text-sm text-muted-foreground">
           {title}
         </p>
 
-        <h3 className="text-4xl font-bold">
+        <h3 className="text-4xl font-bold text-foreground">
           {value}
         </h3>
 
         {description && (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-muted-foreground">
             {description}
           </p>
         )}

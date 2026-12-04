@@ -22,17 +22,17 @@ export function WidgetCard({
 }: WidgetCardProps) {
   return (
     <section
-      className={`flex flex-col rounded-2xl border border-white/10 bg-[#111111] ${className}`}
+      className={`flex flex-col rounded-2xl border border-border bg-card ${className}`}
     >
-      <header className="flex items-center justify-between gap-3 border-b border-white/5 px-5 py-4">
+      <header className="flex items-center justify-between gap-3 border-b border-border/60 px-5 py-4">
         <div className="flex items-center gap-2.5">
           {Icon && (
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-300">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground/80">
               <Icon className="h-3.5 w-3.5" />
             </span>
           )}
 
-          <h3 className="text-sm font-semibold text-white">{title}</h3>
+          <h3 className="text-sm font-semibold text-foreground">{title}</h3>
 
           {badge}
         </div>

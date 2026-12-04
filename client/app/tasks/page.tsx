@@ -392,22 +392,22 @@ export default function TasksPage() {
 
         {/* Filter & Search Bar */}
         <Card className="p-4">
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
-            <div className="relative lg:col-span-2">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <div className="relative min-w-0 sm:col-span-2 lg:col-span-3 xl:col-span-2">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search title, category, or notes..."
                 aria-label="Search tasks"
-                className="border-white/10 bg-black pl-9 text-white"
+                className="border-border bg-background/80 pl-9 text-foreground"
               />
             </div>
 
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger
                 aria-label="Filter by status"
-                className="w-full border-white/10 bg-black text-white"
+                className="w-full min-w-0 border-border bg-background/80 text-foreground"
               >
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
@@ -422,7 +422,7 @@ export default function TasksPage() {
             <Select value={priorityFilter} onValueChange={setPriorityFilter}>
               <SelectTrigger
                 aria-label="Filter by priority"
-                className="w-full border-white/10 bg-black text-white"
+                className="w-full min-w-0 border-border bg-background/80 text-foreground"
               >
                 <SelectValue placeholder="Priority" />
               </SelectTrigger>
@@ -435,36 +435,34 @@ export default function TasksPage() {
               </SelectContent>
             </Select>
 
-            <div className="flex gap-2">
-              <Select value={dueFilter} onValueChange={setDueFilter}>
-                <SelectTrigger
-                  aria-label="Filter by due date"
-                  className="w-full border-white/10 bg-black text-white"
-                >
-                  <SelectValue placeholder="Due Date" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Any Due Date</SelectItem>
-                  <SelectItem value="overdue">Overdue</SelectItem>
-                  <SelectItem value="today">Due Today</SelectItem>
-                  <SelectItem value="upcoming">Upcoming</SelectItem>
-                </SelectContent>
-              </Select>
+            <Select value={dueFilter} onValueChange={setDueFilter}>
+              <SelectTrigger
+                aria-label="Filter by due date"
+                className="w-full min-w-0 border-border bg-background/80 text-foreground"
+              >
+                <SelectValue placeholder="Due Date" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Any Due Date</SelectItem>
+                <SelectItem value="overdue">Overdue</SelectItem>
+                <SelectItem value="today">Due Today</SelectItem>
+                <SelectItem value="upcoming">Upcoming</SelectItem>
+              </SelectContent>
+            </Select>
 
-              <Select value={sortBy} onValueChange={setSortBy}>
-                <SelectTrigger
-                  aria-label="Sort tasks"
-                  className="w-full border-white/10 bg-black text-white"
-                >
-                  <SelectValue placeholder="Sort" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="created">Newest</SelectItem>
-                  <SelectItem value="deadline">Deadline</SelectItem>
-                  <SelectItem value="priority">Priority</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            <Select value={sortBy} onValueChange={setSortBy}>
+              <SelectTrigger
+                aria-label="Sort tasks"
+                className="w-full min-w-0 border-border bg-background/80 text-foreground"
+              >
+                <SelectValue placeholder="Sort" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="created">Newest</SelectItem>
+                <SelectItem value="deadline">Deadline</SelectItem>
+                <SelectItem value="priority">Priority</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           {selectedIds.length > 0 && (
@@ -744,7 +742,10 @@ export default function TasksPage() {
                             handleStatusChange(task, val as TaskStatus)
                           }
                         >
-                          <SelectTrigger className="h-8 w-36 border-white/10 bg-black text-xs text-white">
+                          <SelectTrigger
+                            aria-label={`Status for ${task.title}`}
+                            className="h-8 w-36 border-border bg-background/80 text-xs text-foreground"
+                          >
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -849,14 +850,18 @@ export default function TasksPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>Status</Label>
+                <Label htmlFor="task-status">Status</Label>
                 <Select
                   value={form.status}
                   onValueChange={(val) =>
                     setForm((prev) => ({ ...prev, status: val as TaskStatus }))
                   }
                 >
-                  <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                  <SelectTrigger
+                    id="task-status"
+                    aria-label="Task status"
+                    className="w-full border-border bg-background/80 text-foreground"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -868,7 +873,7 @@ export default function TasksPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label>Priority</Label>
+                <Label htmlFor="task-priority">Priority</Label>
                 <Select
                   value={form.priority}
                   onValueChange={(val) =>
@@ -878,7 +883,11 @@ export default function TasksPage() {
                     }))
                   }
                 >
-                  <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                  <SelectTrigger
+                    id="task-priority"
+                    aria-label="Task priority"
+                    className="w-full border-border bg-background/80 text-foreground"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -906,7 +915,7 @@ export default function TasksPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label>Recurrence</Label>
+                <Label htmlFor="task-recurrence">Recurrence</Label>
                 <Select
                   value={form.recurrence}
                   onValueChange={(val) =>
@@ -916,7 +925,11 @@ export default function TasksPage() {
                     }))
                   }
                 >
-                  <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                  <SelectTrigger
+                    id="task-recurrence"
+                    aria-label="Task recurrence"
+                    className="w-full border-border bg-background/80 text-foreground"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

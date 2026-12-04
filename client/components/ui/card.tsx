@@ -14,8 +14,8 @@ export function Card({
       className={`
         rounded-xl
         border
-        border-white/10
-        bg-[#111111]
+        border-border
+        bg-card
         p-6
         ${className}
       `}

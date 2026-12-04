@@ -100,29 +100,36 @@ export function AppHeader() {
   }
 
   const pageTitle = ROUTE_TITLES[pathname] ?? "Workspace";
+  const initials =
+    user?.full_name
+      ?.split(" ")
+      .map((name) => name[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() ?? "U";
 
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-6 pl-16 md:pl-6">
-      <div>
-        <h2 className="text-base font-semibold text-white sm:text-lg">
+    <header className="flex h-16 shrink-0 items-center justify-between border-b border-border bg-background/80 px-4 pl-16 sm:px-6 md:pl-6">
+      <div className="min-w-0">
+        <h2 className="truncate text-base font-semibold text-foreground sm:text-lg">
           {pageTitle}
         </h2>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3">
         <Dialog open={captureOpen} onOpenChange={setCaptureOpen}>
           <DialogTrigger asChild>
             <Button
               size="sm"
               variant="outline"
-              className="border-white/15 bg-white/[0.03] text-zinc-200 hover:bg-white/[0.08] hover:text-white"
+              className="border-border bg-card text-foreground hover:bg-accent"
             >
               <Plus className="mr-1.5 h-3.5 w-3.5" />
               <span className="hidden sm:inline">Quick Capture</span>
               <span className="sm:hidden">Capture</span>
             </Button>
           </DialogTrigger>
-          <DialogContent className="border-white/10 bg-[#111111] text-white sm:max-w-md">
+          <DialogContent className="border-border bg-card text-foreground sm:max-w-md">
             <DialogHeader>
               <DialogTitle>Quick Capture</DialogTitle>
               <DialogDescription className="text-zinc-400">
@@ -156,25 +163,18 @@ export function AppHeader() {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              aria-label="Open account menu"
-              className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              aria-label={`${initials} account menu`}
+              className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Avatar>
-                <AvatarFallback>
-                  {user?.full_name
-                    ?.split(" ")
-                    .map((name) => name[0])
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase() ?? "U"}
-                </AvatarFallback>
+                <AvatarFallback>{initials}</AvatarFallback>
               </Avatar>
             </button>
           </DropdownMenuTrigger>
 
           <DropdownMenuContent
             align="end"
-            className="border-white/10 bg-[#111111] text-white"
+            className="border-border bg-card text-foreground"
           >
             <DropdownMenuLabel>
               <div>

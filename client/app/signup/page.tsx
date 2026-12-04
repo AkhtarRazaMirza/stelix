@@ -96,11 +96,11 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center bg-[#0A0A0A] px-4 py-8 text-white overflow-hidden">
-      {/* Background ambient lighting */}
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(120,119,198,0.1),rgba(255,255,255,0))]" />
+    <main className="relative flex min-h-screen items-center justify-center bg-background px-4 py-8 text-foreground overflow-hidden">
+      {/* Subtle Dark Nature ambient lighting */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(45,106,79,0.14),transparent)]" />
 
-      <div className="relative w-full max-w-[440px] rounded-2xl border border-white/10 bg-[#111111]/90 p-7 sm:p-8 backdrop-blur-xl shadow-2xl shadow-black/80 ring-1 ring-white/5">
+      <div className="relative w-full max-w-[440px] rounded-2xl border border-border bg-card/95 p-7 sm:p-8 shadow-2xl shadow-black/70">
         {/* Subtle top card glow highlight */}
         <div className="pointer-events-none absolute inset-x-0 -top-px mx-auto h-px w-3/4 bg-gradient-to-r from-transparent via-white/20 to-transparent" />
 
@@ -233,7 +233,7 @@ export default function SignupPage() {
                 >
                   <Check className="h-2.5 w-2.5" />
                 </div>
-                <span className={hasMinLength ? "text-zinc-300" : "text-zinc-500"}>
+                <span className={hasMinLength ? "text-zinc-200" : "text-muted-foreground"}>
                   At least 8 characters
                 </span>
               </div>
@@ -245,7 +245,7 @@ export default function SignupPage() {
                 >
                   <Check className="h-2.5 w-2.5" />
                 </div>
-                <span className={hasLetterAndNumber ? "text-zinc-300" : "text-zinc-500"}>
+                <span className={hasLetterAndNumber ? "text-zinc-200" : "text-muted-foreground"}>
                   Contains at least one letter and one number
                 </span>
               </div>
@@ -258,7 +258,7 @@ export default function SignupPage() {
                   >
                     <Check className="h-2.5 w-2.5" />
                   </div>
-                  <span className={passwordsMatch ? "text-zinc-300" : "text-zinc-500"}>
+                  <span className={passwordsMatch ? "text-zinc-200" : "text-muted-foreground"}>
                     Passwords match
                   </span>
                 </div>
@@ -288,7 +288,7 @@ export default function SignupPage() {
             <div className="w-full border-t border-white/[0.08]" />
           </div>
           <div className="relative flex justify-center text-[11px] uppercase tracking-wider">
-            <span className="bg-[#111111] px-3 font-medium text-zinc-500">or continue with</span>
+            <span className="bg-card px-3 font-medium text-muted-foreground">or continue with</span>
           </div>
         </div>
 

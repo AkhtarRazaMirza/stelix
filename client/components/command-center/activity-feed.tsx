@@ -117,11 +117,11 @@ function ActivityFeedComponent({
                     <span className="text-sm font-medium text-white">
                       {item.text}
                     </span>
-                    <span className="shrink-0 text-xs text-zinc-500">
+                    <span className="shrink-0 text-xs text-muted-foreground">
                       {item.timestamp > 0 ? relativeTime(item.timestamp) : ""}
                     </span>
                   </span>
-                  <span className="block truncate text-xs text-zinc-500">
+                  <span className="block truncate text-xs text-muted-foreground">
                     {item.detail}
                   </span>
                 </span>

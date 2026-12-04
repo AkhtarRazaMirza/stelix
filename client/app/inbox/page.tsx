@@ -36,7 +36,7 @@ export default function InboxPage() {
         const { integrations } = await getIntegrations();
 
         const hasGmail = integrations.some(
-          (i) => i.provider === "gmail"
+          (i) => i.provider === "gmail" && i.connected
         );
 
         if (!hasGmail) {

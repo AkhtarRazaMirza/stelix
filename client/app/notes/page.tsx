@@ -61,22 +61,36 @@ export default function NotesPage() {
   const [reviewContent, setReviewContent] = useState("");
   const [savingReview, setSavingReview] = useState(false);
 
+  useEffect(() => {
+    let ignore = false;
+    async function fetchStats() {
+      try {
+        const dashRes = await getUnifiedDashboard({ range: "today" });
+        if (!ignore) {
+          setTodayStats({
+            doneToday: dashRes.tasks.doneToday,
+            focusMinutes: dashRes.focus.todayMinutes,
+            habitsDone: dashRes.habits.completedToday,
+          });
+        }
+      } catch {
+        // Non-critical stats banner; keep defaults if dashboard summary fails
+      }
+    }
+    void fetchStats();
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
   const loadNotes = useCallback(async () => {
     try {
       setError(null);
-      const [notesRes, dashRes] = await Promise.all([
-        listNotes({
-          kind: kindFilter !== "all" ? kindFilter : undefined,
-          search: search.trim() || undefined,
-        }),
-        getUnifiedDashboard({ range: "today" }),
-      ]);
-      setNotes(notesRes.notes);
-      setTodayStats({
-        doneToday: dashRes.tasks.doneToday,
-        focusMinutes: dashRes.focus.todayMinutes,
-        habitsDone: dashRes.habits.completedToday,
+      const notesRes = await listNotes({
+        kind: kindFilter !== "all" ? kindFilter : undefined,
+        search: search.trim() || undefined,
       });
+      setNotes(notesRes.notes);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load notes");
     } finally {
@@ -190,14 +204,18 @@ export default function NotesPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label>Kind</Label>
+                  <Label htmlFor="note-kind">Kind</Label>
                   <Select
                     value={captureKind}
                     onValueChange={(v) =>
                       setCaptureKind(v as "inbox" | "note")
                     }
                   >
-                    <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                    <SelectTrigger
+                      id="note-kind"
+                      aria-label="Entry kind"
+                      className="w-full border-border bg-background/80 text-foreground"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -259,9 +277,13 @@ export default function NotesPage() {
 
             <form onSubmit={handleSaveReview} className="space-y-3">
               <div className="space-y-1.5">
-                <Label>How did today feel?</Label>
+                <Label htmlFor="review-mood">How did today feel?</Label>
                 <Select value={reviewMood} onValueChange={setReviewMood}>
-                  <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                  <SelectTrigger
+                    id="review-mood"
+                    aria-label="Daily mood"
+                    className="w-full border-border bg-background/80 text-foreground"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

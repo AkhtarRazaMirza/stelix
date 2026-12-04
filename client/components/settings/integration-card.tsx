@@ -24,22 +24,22 @@ export function IntegrationCard({
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
 
   return (
-    <div className="rounded-xl border border-white/10 bg-[#111111] p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="font-semibold">
+    <div className="rounded-xl border border-border bg-card p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-semibold text-foreground">
             {title}
           </h3>
 
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="mt-1 text-sm text-muted-foreground">
             {description}
           </p>
         </div>
 
         <span
-          className={`rounded-full px-3 py-1 text-xs ${connected
-              ? "bg-green-500/20 text-green-400"
-              : "bg-zinc-700 text-zinc-300"
+          className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${connected
+              ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/25"
+              : "bg-muted text-muted-foreground border border-border"
             }`}
         >
           {connected

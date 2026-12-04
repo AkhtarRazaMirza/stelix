@@ -30,13 +30,15 @@ function CommandBarComponent({
       <div className="flex items-center gap-2">
         <button
           onClick={onOpenPalette}
-          aria-label="Open command palette"
           aria-keyshortcuts="Meta+K Control+K"
-          className="group flex flex-1 items-center gap-2 rounded-xl border border-white/10 bg-[#111111] px-3 py-2.5 text-sm text-zinc-500 transition hover:border-white/20 hover:bg-white/[0.04] sm:flex-initial sm:min-w-[260px]"
+          className="group flex flex-1 items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-muted-foreground transition hover:border-emerald-500/30 hover:bg-accent sm:flex-initial sm:min-w-[260px]"
         >
-          <Search className="h-4 w-4" />
+          <Search className="h-4 w-4" aria-hidden="true" />
           <span className="flex-1 text-left">Search or jump to...</span>
-          <kbd className="hidden items-center gap-0.5 rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5 text-[11px] text-zinc-400 sm:flex">
+          <kbd
+            aria-hidden="true"
+            className="hidden items-center gap-0.5 rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[11px] text-muted-foreground sm:flex"
+          >
             ⌘K
           </kbd>
         </button>
@@ -45,7 +47,7 @@ function CommandBarComponent({
           onClick={onRefresh}
           disabled={refreshing}
           aria-label="Refresh"
-          className="flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-white/10 bg-[#111111] text-zinc-400 transition hover:border-white/20 hover:text-white disabled:opacity-50"
+          className="flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition hover:border-emerald-500/30 hover:text-foreground disabled:opacity-50"
         >
           <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
         </button>

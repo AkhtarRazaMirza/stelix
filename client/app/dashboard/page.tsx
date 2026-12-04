@@ -335,6 +335,7 @@ export default function DashboardPage() {
                   <span>{data.tasks.todo}</span>
                 </div>
                 <Progress
+                  aria-label="Todo tasks progress"
                   value={
                     data.tasks.total > 0
                       ? (data.tasks.todo / data.tasks.total) * 100
@@ -350,6 +351,7 @@ export default function DashboardPage() {
                   <span>{data.tasks.inProgress}</span>
                 </div>
                 <Progress
+                  aria-label="In progress tasks progress"
                   value={
                     data.tasks.total > 0
                       ? (data.tasks.inProgress / data.tasks.total) * 100
@@ -365,6 +367,7 @@ export default function DashboardPage() {
                   <span>{data.tasks.done}</span>
                 </div>
                 <Progress
+                  aria-label="Done tasks progress"
                   value={
                     data.tasks.total > 0
                       ? (data.tasks.done / data.tasks.total) * 100

@@ -66,7 +66,7 @@ function UpcomingMeetingsComponent({
                     Starts {relativeCountdown(event.startTime)}
                   </span>
 
-                  <div className="flex items-center gap-3 text-xs text-zinc-500">
+                  <div className="flex items-center gap-3 text-xs text-muted-foreground">
                     <span>{dayAndTime(event.startTime)}</span>
 
                     {event.attendeeCount > 0 && (

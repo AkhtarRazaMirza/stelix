@@ -48,35 +48,35 @@ function timeLabel(startTime: string): string {
 export function UpcomingEvents({ events, onSelect }: UpcomingEventsProps) {
   if (events.length === 0) {
     return (
-      <div className="rounded-xl border border-white/10 bg-[#111111] p-5">
-        <h3 className="text-sm font-semibold text-white">Upcoming</h3>
-        <p className="mt-3 text-sm text-zinc-500">No upcoming meetings.</p>
+      <div className="rounded-xl border border-border bg-card p-5">
+        <h3 className="text-sm font-semibold text-foreground">Upcoming</h3>
+        <p className="mt-3 text-sm text-muted-foreground">No upcoming meetings.</p>
       </div>
     );
   }
 
   return (
-    <div className="rounded-xl border border-white/10 bg-[#111111] p-5">
-      <h3 className="text-sm font-semibold text-white">Upcoming</h3>
+    <div className="rounded-xl border border-border bg-card p-5">
+      <h3 className="text-sm font-semibold text-foreground">Upcoming</h3>
 
       <div className="mt-3 space-y-2">
         {events.map((event) => (
           <button
             key={event.id}
             onClick={() => onSelect?.(event.id)}
-            className="w-full rounded-lg border border-white/5 bg-white/[0.02] p-3 text-left transition hover:border-white/15 hover:bg-white/[0.04]"
+            className="w-full rounded-lg border border-border/60 bg-muted/30 p-3 text-left transition hover:border-emerald-500/30 hover:bg-accent/50"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-sm font-medium text-white">
+              <span className="truncate text-sm font-medium text-foreground">
                 {event.title}
               </span>
 
-              <span className="shrink-0 text-xs text-blue-400">
+              <span className="shrink-0 text-xs text-emerald-300">
                 {countdownLabel(event.startTime)}
               </span>
             </div>
 
-            <div className="mt-1.5 flex items-center gap-3 text-xs text-zinc-500">
+            <div className="mt-1.5 flex items-center gap-3 text-xs text-muted-foreground">
               <span className="flex items-center gap-1">
                 <Clock className="h-3 w-3" />
                 {timeLabel(event.startTime)}

@@ -38,11 +38,11 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center bg-[#0A0A0A] px-4 py-8 text-white overflow-hidden">
-      {/* Background ambient lighting */}
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(120,119,198,0.1),rgba(255,255,255,0))]" />
+    <main className="relative flex min-h-screen items-center justify-center bg-background px-4 py-8 text-foreground overflow-hidden">
+      {/* Subtle Dark Nature ambient lighting */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(45,106,79,0.14),transparent)]" />
 
-      <div className="relative w-full max-w-[420px] rounded-2xl border border-white/10 bg-[#111111]/90 p-7 sm:p-8 backdrop-blur-xl shadow-2xl shadow-black/80 ring-1 ring-white/5">
+      <div className="relative w-full max-w-[420px] rounded-2xl border border-border bg-card/95 p-7 sm:p-8 shadow-2xl shadow-black/70">
         {/* Subtle top card glow highlight */}
         <div className="pointer-events-none absolute inset-x-0 -top-px mx-auto h-px w-3/4 bg-gradient-to-r from-transparent via-white/20 to-transparent" />
 

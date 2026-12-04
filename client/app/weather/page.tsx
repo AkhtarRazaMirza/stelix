@@ -63,12 +63,14 @@ export default function WeatherPage() {
 
   const loadInitial = useCallback(async () => {
     try {
-      const prefRes = await getPreferences();
+      const [prefRes, wRes] = await Promise.all([
+        getPreferences(),
+        getWeather({}),
+      ]);
       const city = prefRes.preferences.weatherCity || "Mumbai";
       const tempUnit = prefRes.preferences.tempUnit || "metric";
       setCityInput(city);
       setUnit(tempUnit);
-      const wRes = await getWeather({ city, unit: tempUnit });
       setWeather(wRes.weather);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to load weather");

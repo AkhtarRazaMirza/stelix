@@ -506,7 +506,7 @@ export default function FocusPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label>Linked Task</Label>
+                <Label htmlFor="focus-linked-task">Linked Task</Label>
                 <Select
                   value={selectedTaskId}
                   onValueChange={(val) => {
@@ -515,7 +515,11 @@ export default function FocusPage() {
                     if (match) setLabel(match.title);
                   }}
                 >
-                  <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                  <SelectTrigger
+                    id="focus-linked-task"
+                    aria-label="Linked Task"
+                    className="w-full border-border bg-background/80 text-foreground"
+                  >
                     <SelectValue placeholder="Optional task link" />
                   </SelectTrigger>
                   <SelectContent>
@@ -633,12 +637,15 @@ export default function FocusPage() {
             <h2 className="mb-4 text-lg font-semibold text-white">
               Last 7 Days Focus Minutes
             </h2>
-            <div className="h-64 w-full">
+            <div className="h-64 min-h-[240px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                  <XAxis dataKey="day" stroke="#a1a1aa" fontSize={12} />
-                  <YAxis stroke="#a1a1aa" fontSize={12} />
+                <BarChart
+                  data={chartData}
+                  margin={{ top: 8, right: 12, left: -12, bottom: 4 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(182, 212, 194, 0.12)" />
+                  <XAxis dataKey="day" stroke="#9db0a4" fontSize={12} />
+                  <YAxis stroke="#9db0a4" fontSize={12} allowDecimals={false} />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: "#111111",

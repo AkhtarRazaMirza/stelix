@@ -18,19 +18,19 @@ export function CommandCenterEmptyState({
 }: CommandCenterEmptyStateProps) {
   return (
     <div
-      className={`flex flex-col items-center justify-center rounded-xl border border-dashed border-white/10 text-center ${
+      className={`flex flex-col items-center justify-center rounded-xl border border-dashed border-border text-center ${
         compact ? "p-6" : "p-10"
       }`}
     >
       {Icon && (
-        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.03]">
-          <Icon className="h-5 w-5 text-zinc-500" />
+        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-muted/50">
+          <Icon className="h-5 w-5 text-muted-foreground" />
         </div>
       )}
 
-      <h3 className="text-sm font-semibold text-white">{title}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
 
-      <p className="mt-1 max-w-xs text-sm text-zinc-500">{description}</p>
+      <p className="mt-1 max-w-xs text-sm text-muted-foreground">{description}</p>
 
       {children && <div className="mt-4">{children}</div>}
     </div>

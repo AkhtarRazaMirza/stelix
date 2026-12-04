@@ -119,7 +119,7 @@ function InboxWidgetComponent({
                     </span>
                   </span>
 
-                  <span className="shrink-0 text-xs text-zinc-500">
+                  <span className="shrink-0 text-xs text-muted-foreground">
                     {inboxTime(email.receivedAt)}
                   </span>
                 </div>
@@ -132,7 +132,7 @@ function InboxWidgetComponent({
                   {email.subject || "(no subject)"}
                 </span>
 
-                <span className="truncate text-xs text-zinc-500">
+                <span className="truncate text-xs text-muted-foreground">
                   {email.snippet}
                 </span>
               </button>

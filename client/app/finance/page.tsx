@@ -235,13 +235,13 @@ export default function FinancePage() {
   return (
     <AppShell>
       <div className="space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <PageHeader
             title="Finance & Budgets"
             description="Manual income/expense ledger, monthly category budgets, cashflow charts, and CSV export."
           />
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Select
               value={overview.activeMonth}
               onValueChange={setSelectedMonth}
@@ -550,12 +550,16 @@ export default function FinancePage() {
           <form onSubmit={handleAddTransaction} className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>Type</Label>
+                <Label htmlFor="tx-type">Type</Label>
                 <Select
                   value={txType}
                   onValueChange={(v) => setTxType(v as "expense" | "income")}
                 >
-                  <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                  <SelectTrigger
+                    id="tx-type"
+                    aria-label="Entry type"
+                    className="w-full border-border bg-background/80 text-foreground"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -583,9 +587,13 @@ export default function FinancePage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>Category</Label>
+                <Label htmlFor="tx-category">Category</Label>
                 <Select value={txCategory} onValueChange={setTxCategory}>
-                  <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                  <SelectTrigger
+                    id="tx-category"
+                    aria-label="Entry category"
+                    className="w-full border-border bg-background/80 text-foreground"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -649,9 +657,13 @@ export default function FinancePage() {
           </DialogHeader>
           <form onSubmit={handleSaveBudget} className="space-y-4">
             <div className="space-y-1.5">
-              <Label>Category</Label>
+              <Label htmlFor="budget-category">Category</Label>
               <Select value={budgetCategory} onValueChange={setBudgetCategory}>
-                <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                <SelectTrigger
+                  id="budget-category"
+                  aria-label="Budget category"
+                  className="w-full border-border bg-background/80 text-foreground"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
