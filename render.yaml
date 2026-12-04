@@ -112,3 +112,7 @@ services:
         sync: false
       - key: TAVILY_API_KEY
         sync: false
+
+      # Weather (optional OpenWeatherMap server key).
+      - key: OWM_API_KEY
+        sync: false

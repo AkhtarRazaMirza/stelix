@@ -12,10 +12,12 @@ import { eq, desc } from "drizzle-orm";
 import { AppError, IntegrationNotConnectedError } from "../errors/app.errors.js";
 import { GmailService } from "../services/gmail.service.js";
 import { CalendarService } from "../services/calendar.service.js";
+import { ProductivityService } from "../services/productivity/productivity.service.js";
 
 import { createGmailTools } from "./tools/gmail.tool.js";
 import { createCalendarTools } from "./tools/calendar.tool.js";
 import { createSearchTool } from "./tools/search.tool.js";
+import { createProductivityTools } from "./tools/productivity.tool.js";
 import { ToolArgumentError } from "./tools/tool-helpers.js";
 
 import type {
@@ -33,15 +35,16 @@ const HISTORY_LIMIT = 6;
 
 function systemPrompt(): string {
   const now = new Date();
-  return `You are Stelix, an AI command center that manages the user's Gmail and Google Calendar through tools.
+  return `You are Stelix, an AI productivity operating system assistant that manages the user's Gmail, Google Calendar, tasks, focus sessions, budgets, habits, and notes through tools.
 
 Current date and time: ${now.toISOString()} (${now.toLocaleString()}).
 
 Guidelines:
 - Understand the user's intent and use the provided tools to actually perform actions. Do not claim an action is done unless a tool confirmed it.
-- For multi-step requests (e.g. "schedule a meeting with John and email him"), call the necessary tools in sequence.
-- Resolve relative dates ("tomorrow", "next Thursday at 3pm") into absolute ISO 8601 date-times using the current date above before calling calendar tools.
+- For multi-step requests (e.g. "schedule a meeting with John and email him" or "check my overdue tasks and start focus"), call the necessary tools in sequence.
+- Resolve relative dates ("tomorrow", "next Thursday at 3pm") into absolute ISO 8601 date-times using the current date above before calling calendar or task tools.
 - When scheduling with attendees, include their email addresses so invitations are sent.
+- Ask for explicit user confirmation before destructive operations (such as deleting tasks or cancelling events) or sending external emails if the user did not explicitly request sending right away.
 - If a required detail is genuinely missing (e.g. no recipient for an email), ask the user a brief clarifying question instead of guessing.
 - Keep final replies concise, friendly, and confirm what was done. Do not invent data that no tool returned.`;
 }
@@ -53,12 +56,14 @@ export class AgentService {
 
   constructor(
     gmailService: GmailService = new GmailService(),
-    calendarService: CalendarService = new CalendarService()
+    calendarService: CalendarService = new CalendarService(),
+    productivityService: ProductivityService = new ProductivityService()
   ) {
     this.tools = [
       ...createGmailTools(gmailService),
       ...createCalendarTools(calendarService),
       createSearchTool(gmailService, calendarService),
+      ...createProductivityTools(productivityService),
     ];
     this.toolMap = new Map(this.tools.map((tool) => [tool.name, tool]));
     this.toolSchemas = this.tools.map((tool) => tool.schema);

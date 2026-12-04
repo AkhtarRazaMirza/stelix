@@ -14,6 +14,7 @@ import { assistantRoutes } from "../routes/assistant.routes.js";
 import { agentRoutes } from "../routes/agent.routes.js";
 import { dashboardRoutes } from "../routes/dashboard.routes.js";
 import { gmailRoutes } from "../routes/gmail.routes.js";
+import { productivityRoutes } from "../routes/productivity/productivity.routes.js";
 import { requestIdMiddleware } from "../middleware/request-id.middleware.js";
 import { errorMiddleware } from "../middleware/error.middleware.js";
 import { rateLimit } from "../middleware/rate-limit.middleware.js";
@@ -101,6 +102,7 @@ export function serverConfig() {
   app.use("/api/agent", agentRoutes);
   app.use("/api/dashboard", dashboardRoutes);
   app.use("/api/gmail", gmailRoutes);
+  app.use("/api/productivity", productivityRoutes);
 
   app.use(errorMiddleware);
 

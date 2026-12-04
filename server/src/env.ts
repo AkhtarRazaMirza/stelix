@@ -27,6 +27,7 @@ const envSchema = z.object({
   LOGGER_LEVEL: z.enum(["error", "debug", "info"]).optional(),
   GROQ_API_KEY: z.string().min(1),
   TAVILY_API_KEY: z.string().min(1),
+  OWM_API_KEY: z.string().optional().default(""),
   CORSAIR_DEV_KEY: z.string().min(1),
   CORSAIR_KEK: z.string().min(1),
 

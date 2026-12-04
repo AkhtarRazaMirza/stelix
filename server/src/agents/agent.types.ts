@@ -13,7 +13,14 @@ export interface AgentMessage {
  * The category of a tool, used purely for UI grouping / iconography on the
  * client. The agent itself does not branch on this.
  */
-export type AgentActionCategory = "email" | "calendar" | "search";
+export type AgentActionCategory =
+  | "email"
+  | "calendar"
+  | "search"
+  | "tasks"
+  | "focus"
+  | "finance"
+  | "planner";
 
 /**
  * The structured record of one executed tool call. This is what the UI uses
