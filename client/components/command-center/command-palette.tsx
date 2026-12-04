@@ -60,8 +60,15 @@ function useDebounced(value: string, delay: number): string {
   return debounced;
 }
 
-export function CommandPalette({
-  open,
+export function CommandPalette(props: CommandPaletteProps) {
+  if (!props.open) {
+    return null;
+  }
+
+  return <CommandPaletteDialog {...props} />;
+}
+
+function CommandPaletteDialog({
   onClose,
   staticItems,
   gmailConnected,
@@ -81,44 +88,39 @@ export function CommandPalette({
   const debouncedQuery = useDebounced(query, DEBOUNCE_MS);
   const requestId = useRef(0);
 
-  // Reset state whenever the palette opens.
+  // Focus the search input immediately when the dialog mounts.
   useEffect(() => {
-    if (open) {
-      const handle = setTimeout(() => {
-        setQuery("");
-        setActiveIndex(0);
-        setRemote({ items: [], loading: false });
-        inputRef.current?.focus();
-      }, 10);
-      return () => clearTimeout(handle);
-    }
-  }, [open]);
+    inputRef.current?.focus();
+  }, []);
 
   // Live search over Gmail + Calendar, reusing existing search endpoints.
   useEffect(() => {
     const trimmed = debouncedQuery.trim();
-
-    if (!open || trimmed.length < 2) {
-      queueMicrotask(() => {
-        setRemote({ items: [], loading: false });
-      });
-      return;
-    }
-
-    if (!gmailConnected && !calendarConnected) {
-      return;
-    }
-
     const id = ++requestId.current;
+    let cancelled = false;
+
+    if (trimmed.length < 2 || (!gmailConnected && !calendarConnected)) {
+      queueMicrotask(() => {
+        if (!cancelled && id === requestId.current) {
+          setRemote({ items: [], loading: false });
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
     queueMicrotask(() => {
-      setRemote((prev) => ({ ...prev, loading: true }));
+      if (!cancelled && id === requestId.current) {
+        setRemote((prev) => ({ ...prev, loading: true }));
+      }
     });
 
     Promise.allSettled([
       gmailConnected ? searchEmails(trimmed) : Promise.resolve(null),
       calendarConnected ? searchEvents(trimmed) : Promise.resolve(null),
     ]).then(([emailRes, eventRes]) => {
-      if (id !== requestId.current) {
+      if (cancelled || id !== requestId.current) {
         return;
       }
 
@@ -152,9 +154,12 @@ export function CommandPalette({
 
       setRemote({ items, loading: false });
     });
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     debouncedQuery,
-    open,
     gmailConnected,
     calendarConnected,
     onSelectEmail,

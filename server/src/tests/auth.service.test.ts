@@ -38,11 +38,11 @@ const mockSendForgotPasswordEmail = vi.fn().mockResolvedValue({});
 const mockSendWelcomeEmail = vi.fn().mockResolvedValue({});
 
 vi.mock("../config/email.js", () => ({
-  EmailService: vi.fn().mockImplementation(() => ({
-    sendVerificationEmail: mockSendVerificationEmail,
-    sendForgotPasswordEmail: mockSendForgotPasswordEmail,
-    sendWelcomeEmail: mockSendWelcomeEmail,
-  })),
+  EmailService: class {
+    sendVerificationEmail = mockSendVerificationEmail;
+    sendForgotPasswordEmail = mockSendForgotPasswordEmail;
+    sendWelcomeEmail = mockSendWelcomeEmail;
+  },
 }));
 
 // Mock Google OAuth

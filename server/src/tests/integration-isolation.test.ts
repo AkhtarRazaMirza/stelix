@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { inArray } from "drizzle-orm";
 
 // The real AssistantService makes two distinct kinds of Groq calls:
@@ -204,6 +204,12 @@ describe("multi-user data isolation", () => {
         { id: USER_B, fullName: "User B", email: "user-b@example.test" },
       ])
       .onConflictDoNothing();
+  });
+
+  beforeEach(() => {
+    emailService.clearCache(USER_A);
+    emailService.clearCache(USER_B);
+    vi.clearAllMocks();
   });
 
   afterAll(async () => {
