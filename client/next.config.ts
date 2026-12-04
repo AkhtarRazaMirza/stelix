@@ -90,8 +90,8 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Permissions-Policy",
-            // Disable powerful features the app does not use.
-            value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",
+            // Disable powerful features the app does not use; allow geolocation on self for optional weather lookup.
+            value: "camera=(), microphone=(), geolocation=(self), browsing-topics=()",
           },
           {
             // HSTS — pin HTTPS for a year including subdomains. Browsers ignore

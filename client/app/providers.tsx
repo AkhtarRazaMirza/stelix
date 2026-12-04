@@ -1,6 +1,7 @@
 "use client";
 
 import { GoogleOAuthProvider } from "@react-oauth/google";
+import { Toaster } from "sonner";
 
 export function Providers({
   children,
@@ -14,6 +15,7 @@ export function Providers({
       }
     >
       {children}
+      <Toaster theme="dark" position="bottom-right" richColors />
     </GoogleOAuthProvider>
   );
 }

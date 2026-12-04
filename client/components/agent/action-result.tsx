@@ -4,6 +4,10 @@ import {
   Mail,
   Calendar,
   Search,
+  CheckSquare,
+  Timer,
+  Wallet,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 
@@ -13,6 +17,10 @@ const CATEGORY_ICON: Record<AgentActionCategory, LucideIcon> = {
   email: Mail,
   calendar: Calendar,
   search: Search,
+  tasks: CheckSquare,
+  focus: Timer,
+  finance: Wallet,
+  planner: Sparkles,
 };
 
 interface ActionResultProps {
@@ -115,6 +123,16 @@ function cardTitle(action: AgentAction): string {
       return action.status === "success" ? "Event Updated" : "Update Failed";
     case "delete_calendar_event":
       return action.status === "success" ? "Event Cancelled" : "Cancel Failed";
+    case "create_task":
+      return action.status === "success" ? "Task Created" : "Task Failed";
+    case "complete_task":
+      return action.status === "success" ? "Task Completed" : "Task Update Failed";
+    case "delete_task":
+      return action.status === "success" ? "Task Deleted" : "Delete Failed";
+    case "start_focus_session":
+      return action.status === "success" ? "Focus Timer Started" : "Focus Failed";
+    case "capture_quick_note":
+      return action.status === "success" ? "Note Captured" : "Capture Failed";
     default:
       return action.summary;
   }

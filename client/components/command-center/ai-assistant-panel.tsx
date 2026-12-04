@@ -8,9 +8,10 @@ import { MessageList } from "@/components/agent/message-list";
 import { MessageInput } from "@/components/agent/message-input";
 
 const EXAMPLE_PROMPTS = [
+  "Give me today's productivity summary",
+  "Create a high-priority task to review Q4 budget",
   "Send an email to John",
   "Schedule a meeting tomorrow at 3 PM",
-  "Find emails from Sarah",
 ];
 
 interface AiAssistantPanelProps {

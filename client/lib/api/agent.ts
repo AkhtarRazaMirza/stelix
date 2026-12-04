@@ -1,6 +1,13 @@
 import { apiFetch } from "./client";
 
-export type AgentActionCategory = "email" | "calendar" | "search";
+export type AgentActionCategory =
+  | "email"
+  | "calendar"
+  | "search"
+  | "tasks"
+  | "focus"
+  | "finance"
+  | "planner";
 
 export interface AgentAction {
   tool: string;
