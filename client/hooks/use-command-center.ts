@@ -9,8 +9,10 @@ import {
   fetchCalendarSection,
   type CommandCenterData,
   type CommandCenterMetrics,
+  type IntegrationsState,
   type SectionStatus,
 } from "@/lib/api/command-center";
+import { isIntegrationAuthError } from "@/lib/api/client";
 import { invalidateCommandCenterCache } from "@/lib/api/command-center-cache";
 import type { EmailSummary } from "@/types/gmail";
 import type { EventSummary } from "@/types/calendar";
@@ -144,13 +146,19 @@ export function useCommandCenter(): CommandCenterState {
 
     // Fetch integration connection state FIRST so we never issue doomed 404
     // requests to /api/gmail/* or /api/calendar/* when a service is disconnected.
-    let integrationsState: { gmail: boolean; calendar: boolean };
+    let integrationsState: IntegrationsState;
     try {
       integrationsState = await fetchIntegrationsState();
       if (!isCurrent()) return;
-      setIntegrations(integrationsState);
+      setIntegrations({
+        gmail: integrationsState.gmail,
+        calendar: integrationsState.calendar,
+      });
       setIntegrationsReady(true);
-      snapshot.integrations = integrationsState;
+      snapshot.integrations = {
+        gmail: integrationsState.gmail,
+        calendar: integrationsState.calendar,
+      };
     } catch {
       if (!isCurrent()) return;
       setInbox((prev) => (prev.status === "connected" ? prev : { ...prev, status: "error" }));
@@ -172,9 +180,18 @@ export function useCommandCenter(): CommandCenterState {
             snapshot.inbox = { status: "connected", ...data };
             return data;
           })
-          .catch(() => {
+          .catch((err) => {
             if (isCurrent()) {
-              setInbox({ status: "error", emails: [], unreadCount: 0 });
+              const reconnect = isIntegrationAuthError(err);
+              if (reconnect) {
+                invalidateCommandCenterCache(["integrations"]);
+                setIntegrations((prev) => ({ ...prev, gmail: false }));
+              }
+              setInbox({
+                status: reconnect ? "reconnect-required" : "error",
+                emails: [],
+                unreadCount: 0,
+              });
             }
           }),
         fetchSentEmails()
@@ -184,16 +201,27 @@ export function useCommandCenter(): CommandCenterState {
             snapshot.sentEmails = emails;
             return emails;
           })
-          .catch(() => {
+          .catch((err) => {
             if (isCurrent()) {
-              setSent({ status: "error", emails: [] });
+              const reconnect = isIntegrationAuthError(err);
+              if (reconnect) {
+                invalidateCommandCenterCache(["integrations"]);
+                setIntegrations((prev) => ({ ...prev, gmail: false }));
+              }
+              setSent({
+                status: reconnect ? "reconnect-required" : "error",
+                emails: [],
+              });
             }
           })
       );
     } else {
-      setInbox({ status: "not-connected", emails: [], unreadCount: 0 });
-      setSent({ status: "not-connected", emails: [] });
-      snapshot.inbox = { status: "not-connected", emails: [], unreadCount: 0 };
+      const gmailStatus: SectionStatus = integrationsState.gmailReconnectRequired
+        ? "reconnect-required"
+        : "not-connected";
+      setInbox({ status: gmailStatus, emails: [], unreadCount: 0 });
+      setSent({ status: gmailStatus, emails: [] });
+      snapshot.inbox = { status: gmailStatus, emails: [], unreadCount: 0 };
       snapshot.sentEmails = [];
     }
 
@@ -206,10 +234,15 @@ export function useCommandCenter(): CommandCenterState {
             snapshot.calendar = { status: "connected", ...data };
             return data;
           })
-          .catch(() => {
+          .catch((err) => {
             if (isCurrent()) {
+              const reconnect = isIntegrationAuthError(err);
+              if (reconnect) {
+                invalidateCommandCenterCache(["integrations"]);
+                setIntegrations((prev) => ({ ...prev, calendar: false }));
+              }
               setCalendar({
-                status: "error",
+                status: reconnect ? "reconnect-required" : "error",
                 events: [],
                 upcoming: [],
                 todayCount: 0,
@@ -218,14 +251,18 @@ export function useCommandCenter(): CommandCenterState {
           })
       );
     } else {
+      const calendarStatus: SectionStatus =
+        integrationsState.calendarReconnectRequired
+          ? "reconnect-required"
+          : "not-connected";
       setCalendar({
-        status: "not-connected",
+        status: calendarStatus,
         events: [],
         upcoming: [],
         todayCount: 0,
       });
       snapshot.calendar = {
-        status: "not-connected",
+        status: calendarStatus,
         events: [],
         upcoming: [],
         todayCount: 0,

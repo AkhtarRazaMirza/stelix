@@ -4,6 +4,11 @@ import { Pool } from "pg";
 import { env } from "../env.js";
 import { logger } from "./logger.js";
 import { getPgSslConfig } from "./ssl.js";
+import { assertSafeTestDatabaseUrl } from "./test-db-guard.js";
+
+if (process.env.VITEST === "true" || env.NODE_ENV === "test") {
+  assertSafeTestDatabaseUrl(env.DATABASE_URL, env.NODE_ENV);
+}
 
 /**
  * Single, explicitly-configured PostgreSQL connection pool for the app.

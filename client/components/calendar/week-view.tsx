@@ -23,52 +23,63 @@ export function WeekView({ cursor, events, onSelectEvent }: WeekViewProps) {
   const today = new Date();
 
   return (
-    <div className="grid grid-cols-7 gap-2">
-      {days.map((day) => {
-        const dayEvents = eventsForDay(events, day);
-        const isToday = isSameDay(day, today);
+    <div className="overflow-x-auto pb-1">
+      <div className="grid min-w-[680px] grid-cols-7 gap-2">
+        {days.map((day) => {
+          const dayEvents = eventsForDay(events, day);
+          const isToday = isSameDay(day, today);
 
-        return (
-          <div
-            key={day.toISOString()}
-            className="min-h-[320px] rounded-xl border border-white/10 bg-[#111111] p-2"
-          >
-            <div className="mb-2 text-center">
-              <p className="text-xs text-zinc-500">
-                {day.toLocaleDateString(undefined, { weekday: "short" })}
-              </p>
-              <p
-                className={`text-sm ${
-                  isToday ? "font-semibold text-white" : "text-zinc-400"
-                }`}
-              >
-                {day.getDate()}
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              {dayEvents.map((event) => (
-                <button
-                  key={event.id}
-                  onClick={() => onSelectEvent(event.id)}
-                  className="block w-full rounded-lg bg-blue-500/15 p-2 text-left transition hover:bg-blue-500/25"
+          return (
+            <div
+              key={day.toISOString()}
+              className={`min-h-[320px] rounded-xl border p-2.5 ${
+                isToday
+                  ? "border-emerald-500/35 bg-emerald-500/[0.04]"
+                  : "border-border bg-card"
+              }`}
+            >
+              <div className="mb-2 text-center">
+                <p className="text-xs text-muted-foreground">
+                  {day.toLocaleDateString(undefined, { weekday: "short" })}
+                </p>
+                <p
+                  className={`mt-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-xs ${
+                    isToday
+                      ? "bg-primary font-semibold text-primary-foreground"
+                      : "text-foreground/90"
+                  }`}
                 >
-                  <p className="truncate text-xs font-medium text-blue-100">
-                    {event.title}
-                  </p>
-                  <p className="text-[11px] text-blue-300/70">
-                    {timeLabel(event.startTime)}
-                  </p>
-                </button>
-              ))}
+                  {day.getDate()}
+                </p>
+              </div>
 
-              {dayEvents.length === 0 && (
-                <p className="px-1 text-[11px] text-zinc-600">—</p>
-              )}
+              <div className="space-y-1.5">
+                {dayEvents.map((event) => (
+                  <button
+                    key={event.id}
+                    type="button"
+                    onClick={() => onSelectEvent(event.id)}
+                    className="block w-full rounded-lg border border-emerald-500/20 bg-emerald-500/12 p-2 text-left transition hover:bg-emerald-500/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <p className="truncate text-xs font-medium text-emerald-100">
+                      {event.title}
+                    </p>
+                    <p className="text-[11px] text-emerald-200/80">
+                      {timeLabel(event.startTime)}
+                    </p>
+                  </button>
+                ))}
+
+                {dayEvents.length === 0 && (
+                  <p className="px-1 text-center text-[11px] text-muted-foreground">
+                    —
+                  </p>
+                )}
+              </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 }

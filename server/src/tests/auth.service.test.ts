@@ -1,5 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
+import { env } from "../env.js";
 
 // Mock DB
 const mockSelect = vi.fn();
@@ -9,6 +11,7 @@ const mockInsert = vi.fn();
 const mockValues = vi.fn();
 const mockReturning = vi.fn();
 const mockUpdate = vi.fn();
+const mockUpdateReturning = vi.fn().mockResolvedValue([{ id: "updated-user-id" }]);
 const mockSet = vi.fn();
 
 vi.mock("../config/db.js", () => ({
@@ -25,7 +28,13 @@ vi.mock("../config/db.js", () => ({
     }),
     update: () => ({
       set: (...args: unknown[]) => ({
-        where: (...wArgs: unknown[]) => mockUpdate(...args, ...wArgs),
+        where: (...wArgs: unknown[]) => {
+          const result = mockUpdate(...args, ...wArgs);
+          return Object.assign(Promise.resolve(result), {
+            returning: (...rArgs: unknown[]) =>
+              mockUpdateReturning(...args, ...wArgs, ...rArgs),
+          });
+        },
       }),
     }),
   },
@@ -312,25 +321,228 @@ describe("AuthService — Email/Password & Google Coexistence", () => {
       expect(mockSendForgotPasswordEmail).toHaveBeenCalled();
     });
 
-    it("resetPassword hashes new password and updates DB", async () => {
-      const token = (authService as any).tokenService.generatePasswordResetToken("reset-user-id");
+    it("resetPassword accepts a valid fingerprinted token, hashes new password, and updates DB", async () => {
+      const oldHash = await bcrypt.hash("OldPassword123!", 10);
+      mockWhere.mockResolvedValueOnce([
+        {
+          id: "reset-user-id",
+          email: "reset@example.com",
+          fullName: "Reset Tester",
+          passwordHash: oldHash,
+        },
+      ]);
+      await authService.forgotPassword({ email: "reset@example.com" });
+      const issuedToken = mockSendForgotPasswordEmail.mock.calls[0]?.[2] as string;
 
       mockWhere.mockResolvedValueOnce([
         {
           id: "reset-user-id",
           email: "reset@example.com",
           fullName: "Reset Tester",
+          passwordHash: oldHash,
         },
       ]);
       mockUpdate.mockResolvedValueOnce([]);
+      mockUpdateReturning.mockResolvedValueOnce([{ id: "reset-user-id" }]);
 
       const result = await authService.resetPassword({
-        token,
+        token: issuedToken,
         newPassword: "BrandNewPassword123!",
       });
 
       expect(result.success).toBe(true);
       expect(result.message).toBe("Password reset successfully");
+    });
+
+    it("rejects expired and malformed reset tokens", async () => {
+      const expiredToken = jwt.sign(
+        { userId: "reset-user-id", fp: "0".repeat(64) },
+        env.JWT_PASSWORD_RESET_SECRET,
+        { algorithm: "HS256", expiresIn: "-10s" }
+      );
+
+      await expect(
+        authService.resetPassword({
+          token: expiredToken,
+          newPassword: "BrandNewPassword123!",
+        })
+      ).rejects.toThrow();
+
+      await expect(
+        authService.resetPassword({
+          token: "not.a.jwt",
+          newPassword: "BrandNewPassword123!",
+        })
+      ).rejects.toThrow();
+    });
+
+    it("rejects legacy/old-format reset tokens missing fp claim", async () => {
+      const legacyTokenWithoutFp = jwt.sign(
+        { userId: "reset-user-legacy" },
+        env.JWT_PASSWORD_RESET_SECRET,
+        { algorithm: "HS256", expiresIn: "1h" }
+      );
+
+      mockWhere.mockResolvedValueOnce([
+        {
+          id: "reset-user-legacy",
+          email: "legacy@example.com",
+          fullName: "Legacy User",
+          passwordHash: await bcrypt.hash("Secret123!", 10),
+        },
+      ]);
+
+      await expect(
+        authService.resetPassword({
+          token: legacyTokenWithoutFp,
+          newPassword: "BrandNewPassword123!",
+        })
+      ).rejects.toThrow(UnauthorizedError);
+    });
+
+    it("rejects reset tokens with malformed, truncated, or incorrect fp claims and uses full 64-hex HMAC", async () => {
+      const passwordHash = await bcrypt.hash("Secret123!", 10);
+      const userRow = {
+        id: "reset-user-fp-checks",
+        email: "fpchecks@example.com",
+        fullName: "FP Checks User",
+        passwordHash,
+      };
+
+      // Generate legitimate full-length fingerprint token first and inspect decoded fp length
+      mockWhere.mockResolvedValueOnce([userRow]);
+      await authService.forgotPassword({ email: "fpchecks@example.com" });
+      const validToken = mockSendForgotPasswordEmail.mock.calls[0]?.[2] as string;
+      const decodedValid = jwt.verify(
+        validToken,
+        env.JWT_PASSWORD_RESET_SECRET
+      ) as { fp: string };
+      expect(decodedValid.fp).toMatch(/^[0-9a-f]{64}$/);
+
+      // 1. Malformed non-hex / invalid type fp
+      for (const badFp of ["not-hex-at-all!", 12345, null, ""]) {
+        const malformedToken = jwt.sign(
+          { userId: userRow.id, fp: badFp },
+          env.JWT_PASSWORD_RESET_SECRET,
+          { algorithm: "HS256", expiresIn: "1h" }
+        );
+        mockWhere.mockResolvedValueOnce([userRow]);
+        await expect(
+          authService.resetPassword({
+            token: malformedToken,
+            newPassword: "BrandNewPassword123!",
+          })
+        ).rejects.toThrow(UnauthorizedError);
+      }
+
+      // 2. Truncated fp (16-char legacy prefix or 32-char prefix of the real HMAC)
+      for (const truncatedFp of [
+        decodedValid.fp.slice(0, 16),
+        decodedValid.fp.slice(0, 32),
+      ]) {
+        const truncatedToken = jwt.sign(
+          { userId: userRow.id, fp: truncatedFp },
+          env.JWT_PASSWORD_RESET_SECRET,
+          { algorithm: "HS256", expiresIn: "1h" }
+        );
+        mockWhere.mockResolvedValueOnce([userRow]);
+        await expect(
+          authService.resetPassword({
+            token: truncatedToken,
+            newPassword: "BrandNewPassword123!",
+          })
+        ).rejects.toThrow(UnauthorizedError);
+      }
+
+      // 3. Incorrect full-length 64-hex fp
+      const wrongFpToken = jwt.sign(
+        { userId: userRow.id, fp: "f".repeat(64) },
+        env.JWT_PASSWORD_RESET_SECRET,
+        { algorithm: "HS256", expiresIn: "1h" }
+      );
+      mockWhere.mockResolvedValueOnce([userRow]);
+      await expect(
+        authService.resetPassword({
+          token: wrongFpToken,
+          newPassword: "BrandNewPassword123!",
+        })
+      ).rejects.toThrow(UnauthorizedError);
+    });
+
+    it("rejects password reset token replay after password change and under concurrent races", async () => {
+      const oldHash = await bcrypt.hash("OldPassword123!", 10);
+      const newHash = await bcrypt.hash("BrandNewPassword123!", 10);
+
+      // forgotPassword binds token to oldHash
+      mockWhere.mockResolvedValueOnce([
+        {
+          id: "reset-user-replay",
+          email: "replay@example.com",
+          fullName: "Replay User",
+          passwordHash: oldHash,
+        },
+      ]);
+      await authService.forgotPassword({ email: "replay@example.com" });
+      const issuedToken = mockSendForgotPasswordEmail.mock.calls[0]?.[2] as string;
+
+      // Replay after password already changed -> fingerprint mismatch
+      mockWhere.mockResolvedValueOnce([
+        {
+          id: "reset-user-replay",
+          email: "replay@example.com",
+          fullName: "Replay User",
+          passwordHash: newHash,
+        },
+      ]);
+
+      await expect(
+        authService.resetPassword({
+          token: issuedToken,
+          newPassword: "AnotherPassword123!",
+        })
+      ).rejects.toThrow(UnauthorizedError);
+
+      // Concurrent race: two simultaneous resets with same token -> CAS update lets only 1 win
+      mockWhere
+        .mockResolvedValueOnce([
+          {
+            id: "reset-user-replay",
+            email: "replay@example.com",
+            fullName: "Replay User",
+            passwordHash: oldHash,
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            id: "reset-user-replay",
+            email: "replay@example.com",
+            fullName: "Replay User",
+            passwordHash: oldHash,
+          },
+        ]);
+
+      mockUpdateReturning
+        .mockResolvedValueOnce([{ id: "reset-user-replay" }])
+        .mockResolvedValueOnce([]);
+
+      const results = await Promise.allSettled([
+        authService.resetPassword({
+          token: issuedToken,
+          newPassword: "ConcurrentPass1!",
+        }),
+        authService.resetPassword({
+          token: issuedToken,
+          newPassword: "ConcurrentPass2!",
+        }),
+      ]);
+
+      const fulfilled = results.filter((r) => r.status === "fulfilled");
+      const rejected = results.filter((r) => r.status === "rejected");
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(
+        UnauthorizedError
+      );
     });
   });
 });

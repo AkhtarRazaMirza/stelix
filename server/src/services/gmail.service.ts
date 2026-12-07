@@ -1,4 +1,4 @@
-import { CorsairService } from "./corsair.service.js";
+import { CorsairService, runProviderOperation } from "./corsair.service.js";
 import { IntegrationGuard } from "./integration.guard.js";
 import { NotFoundError } from "../errors/app.errors.js";
 import type {
@@ -270,21 +270,34 @@ export class GmailService {
 
     const gmail = this.resolveGmail(userId);
 
-    const response = (await gmail.messages.list({
-      labelIds: [label],
-      maxResults: DEFAULT_PAGE_SIZE,
-      pageToken: options.pageToken,
-      q: options.query,
-    })) as GmailListResponse;
+    const { response, emails } = await runProviderOperation(
+      this.corsairService,
+      userId,
+      "gmail",
+      async () => {
+        const listRes = (await gmail.messages.list({
+          labelIds: [label],
+          maxResults: DEFAULT_PAGE_SIZE,
+          pageToken: options.pageToken,
+          q: options.query,
+        })) as GmailListResponse;
 
-    const listMessages = response.messages ?? [];
+        const listMessages = listRes.messages ?? [];
 
-    const emails = await Promise.all(
-      listMessages.map(async (listMessage) => {
-        const id = listMessage.id ?? "";
-        const message = await fetchMessageWithCache(gmail, id, ["From", "To", "Subject"]);
-        return mapSummary(message);
-      })
+        const fetched = await Promise.all(
+          listMessages.map(async (listMessage) => {
+            const id = listMessage.id ?? "";
+            const message = await fetchMessageWithCache(gmail, id, [
+              "From",
+              "To",
+              "Subject",
+            ]);
+            return mapSummary(message);
+          })
+        );
+
+        return { response: listRes, emails: fetched };
+      }
     );
 
     const result: InboxPage = {
@@ -338,10 +351,16 @@ export class GmailService {
 
     const gmail = this.resolveGmail(userId);
 
-    const message = (await gmail.messages.get({
-      id: emailId,
-      format: "full",
-    })) as GmailMessage;
+    const message = await runProviderOperation(
+      this.corsairService,
+      userId,
+      "gmail",
+      () =>
+        gmail.messages.get({
+          id: emailId,
+          format: "full",
+        }) as Promise<GmailMessage>
+    );
 
     if (!message.id) {
       throw new NotFoundError("Email not found");
@@ -363,9 +382,15 @@ export class GmailService {
 
     const gmail = this.resolveGmail(userId);
 
-    const response = (await gmail.messages.send({
-      raw: buildRawMessage(input),
-    })) as GmailMessage;
+    const response = await runProviderOperation(
+      this.corsairService,
+      userId,
+      "gmail",
+      () =>
+        gmail.messages.send({
+          raw: buildRawMessage(input),
+        }) as Promise<GmailMessage>
+    );
 
     return {
       id: response.id ?? "",

@@ -32,11 +32,8 @@ export interface CommandItem {
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
-  /** Static commands: pages + quick actions. */
   staticItems: CommandItem[];
-  /** Enables live email search results. */
   gmailConnected: boolean;
-  /** Enables live event search results. */
   calendarConnected: boolean;
   onSelectEmail: (emailId: string) => void;
   onSelectEvent: (eventId: string) => void;
@@ -85,15 +82,18 @@ function CommandPaletteDialog({
 
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const debouncedQuery = useDebounced(query, DEBOUNCE_MS);
   const requestId = useRef(0);
 
-  // Focus the search input immediately when the dialog mounts.
   useEffect(() => {
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
     inputRef.current?.focus();
+    return () => {
+      previousFocusRef.current?.focus?.();
+    };
   }, []);
 
-  // Live search over Gmail + Calendar, reusing existing search endpoints.
   useEffect(() => {
     const trimmed = debouncedQuery.trim();
     const id = ++requestId.current;
@@ -166,7 +166,6 @@ function CommandPaletteDialog({
     onSelectEvent,
   ]);
 
-  // Filter static items locally.
   const filteredStatic = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
     if (trimmed.length === 0) {
@@ -221,7 +220,6 @@ function CommandPaletteDialog({
     [allItems, safeActiveIndex, runSelection, onClose]
   );
 
-  // Scroll the active item into view.
   useEffect(() => {
     const node = listRef.current?.querySelector(
       `[data-index="${safeActiveIndex}"]`
@@ -229,11 +227,6 @@ function CommandPaletteDialog({
     node?.scrollIntoView({ block: "nearest" });
   }, [safeActiveIndex]);
 
-  if (!open) {
-    return null;
-  }
-
-  // Group items for display while preserving the flat index for navigation.
   let runningIndex = -1;
   const groups = new Map<string, { item: CommandItem; index: number }[]>();
   for (const item of allItems) {
@@ -245,7 +238,7 @@ function CommandPaletteDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-start justify-center bg-black/60 p-4 pt-[12vh] backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-start justify-center bg-black/70 p-4 pt-[12vh] backdrop-blur-xs"
       onClick={onClose}
       role="presentation"
     >
@@ -253,11 +246,11 @@ function CommandPaletteDialog({
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-white/10 bg-[#111111] shadow-2xl"
+        className="w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-popover shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center gap-3 border-b border-white/10 px-4">
-          <Search className="h-4 w-4 shrink-0 text-zinc-500" />
+        <div className="flex items-center gap-3 border-b border-border px-4">
+          <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 
           <input
             ref={inputRef}
@@ -265,26 +258,26 @@ function CommandPaletteDialog({
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Search emails, events, pages, actions..."
-            aria-label="Search"
-            className="h-12 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-zinc-500"
+            aria-label="Search command palette"
+            className="h-12 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-subtle-foreground"
           />
 
           {remote.loading && (
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-zinc-500" />
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
           )}
         </div>
 
         <div ref={listRef} className="max-h-[50vh] overflow-y-auto p-2">
           {allItems.length === 0 ? (
-            <div className="px-3 py-10 text-center text-sm text-zinc-500">
+            <div className="px-3 py-10 text-center text-sm text-muted-foreground">
               {query.trim().length > 0
-                ? "No results found."
+                ? "No matching pages, actions, emails, or events."
                 : "Type to search."}
             </div>
           ) : (
             Array.from(groups.entries()).map(([group, entries]) => (
               <div key={group} className="mb-2">
-                <p className="px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-zinc-600">
+                <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {group}
                 </p>
 
@@ -295,32 +288,39 @@ function CommandPaletteDialog({
                   return (
                     <button
                       key={item.id}
+                      type="button"
                       data-index={index}
                       onMouseEnter={() => setActiveIndex(index)}
                       onClick={() => runSelection(item)}
-                      className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition ${
-                        active ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"
+                      className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                        active
+                          ? "bg-emerald-500/12 text-foreground"
+                          : "text-foreground/90 hover:bg-muted/60"
                       }`}
                     >
                       <Icon
                         className={`h-4 w-4 shrink-0 ${
-                          active ? "text-white" : "text-zinc-500"
+                          active ? "text-emerald-300" : "text-muted-foreground"
                         }`}
+                        aria-hidden="true"
                       />
 
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm text-white">
+                        <span className="block truncate text-sm font-medium">
                           {item.label}
                         </span>
                         {item.hint && (
-                          <span className="block truncate text-xs text-zinc-500">
+                          <span className="block truncate text-xs text-muted-foreground">
                             {item.hint}
                           </span>
                         )}
                       </span>
 
                       {active && (
-                        <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                        <CornerDownLeft
+                          className="h-3.5 w-3.5 shrink-0 text-emerald-300"
+                          aria-hidden="true"
+                        />
                       )}
                     </button>
                   );
@@ -330,31 +330,31 @@ function CommandPaletteDialog({
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-white/10 px-4 py-2.5 text-[11px] text-zinc-600">
+        <div className="flex items-center justify-between border-t border-border px-4 py-2.5 text-[11px] text-muted-foreground">
           <span className="flex items-center gap-3">
             <span className="flex items-center gap-1">
-              <kbd className="rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5">
+              <kbd className="rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono">
                 ↑
               </kbd>
-              <kbd className="rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5">
+              <kbd className="rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono">
                 ↓
               </kbd>
               navigate
             </span>
             <span className="flex items-center gap-1">
-              <kbd className="rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5">
+              <kbd className="rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono">
                 ↵
               </kbd>
               select
             </span>
             <span className="hidden items-center gap-1 sm:flex">
-              <kbd className="rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5">
+              <kbd className="rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono">
                 C
               </kbd>
               compose
             </span>
             <span className="hidden items-center gap-1 sm:flex">
-              <kbd className="rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5">
+              <kbd className="rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono">
                 M
               </kbd>
               meeting
@@ -362,7 +362,7 @@ function CommandPaletteDialog({
           </span>
 
           <span className="flex items-center gap-1">
-            <kbd className="rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5">
+            <kbd className="rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono">
               esc
             </kbd>
             close

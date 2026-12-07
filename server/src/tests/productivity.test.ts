@@ -25,6 +25,7 @@ import type { EmailService } from "../services/email.service.js";
 import type { CalendarService } from "../services/calendar.service.js";
 import type { GmailService } from "../services/gmail.service.js";
 import type { IntegrationRepository } from "../repositories/integration.repository.js";
+import { assertSafeTestDatabaseUrl } from "../config/test-db-guard.js";
 import { env } from "../env.js";
 
 const USER_A = "aaaaaaaa-1111-4111-8111-111111111111";
@@ -147,6 +148,7 @@ describe("Productivity Services, PostgreSQL Constraints & Tenant Isolation", () 
   );
 
   beforeAll(async () => {
+    assertSafeTestDatabaseUrl(process.env.DATABASE_URL, process.env.NODE_ENV);
     await db.delete(usersTable).where(inArray(usersTable.id, [USER_A, USER_B]));
   });
 
@@ -159,6 +161,7 @@ describe("Productivity Services, PostgreSQL Constraints & Tenant Isolation", () 
   });
 
   afterAll(async () => {
+    assertSafeTestDatabaseUrl(process.env.DATABASE_URL, process.env.NODE_ENV);
     await db.delete(usersTable).where(inArray(usersTable.id, [USER_A, USER_B]));
   });
 
@@ -204,10 +207,29 @@ describe("Productivity Services, PostgreSQL Constraints & Tenant Isolation", () 
     });
     expect(started.status).toBe("running");
     expect(started.targetEndAt).not.toBeNull();
+    expect(Number.isFinite(started.remainingSeconds)).toBe(true);
+    expect(started.remainingSeconds).toBeGreaterThan(0);
 
     const paused = await service.updatePomodoroState(USER_A, { action: "pause" });
     expect(paused.status).toBe("paused");
     expect(paused.remainingSecondsOnPause).toBeGreaterThan(0);
+    expect(paused.remainingSeconds).toBe(paused.remainingSecondsOnPause);
+
+    const switched = await service.updatePomodoroState(USER_A, {
+      action: "switch_mode",
+      mode: "short_break",
+      durationSeconds: 300,
+    });
+    expect(switched.status).toBe("idle");
+    expect(switched.remainingSeconds).toBe(300);
+
+    const resetBack = await service.updatePomodoroState(USER_A, {
+      action: "reset",
+      mode: "work",
+      durationSeconds: 1500,
+    });
+    expect(resetBack.status).toBe("idle");
+    expect(resetBack.remainingSeconds).toBe(1500);
 
     const firstDone = await service.completePomodoroSession(USER_A, {
       mode: "work",
@@ -216,6 +238,9 @@ describe("Productivity Services, PostgreSQL Constraints & Tenant Isolation", () 
       idempotencyKey: "idem-pomo-1",
     });
     expect(firstDone.duplicate).toBe(false);
+    expect(firstDone.state.mode).toBe("short_break");
+    expect(Number.isFinite(firstDone.state.remainingSeconds)).toBe(true);
+    expect(firstDone.state.remainingSeconds).toBeGreaterThan(0);
 
     const retryDone = await service.completePomodoroSession(USER_A, {
       mode: "work",
@@ -224,9 +249,22 @@ describe("Productivity Services, PostgreSQL Constraints & Tenant Isolation", () 
       idempotencyKey: "idem-pomo-1",
     });
     expect(retryDone.duplicate).toBe(true);
+    expect(Number.isFinite(retryDone.state.remainingSeconds)).toBe(true);
+
+    const breakDone = await service.completePomodoroSession(USER_A, {
+      mode: "short_break",
+      durationSeconds: 300,
+      label: "Short Break",
+      autoSwitch: false,
+    });
+    expect(breakDone.duplicate).toBe(false);
+    expect(breakDone.state.mode).toBe("work");
+    expect(breakDone.state.status).toBe("idle");
+    expect(breakDone.state.remainingSeconds).toBe(1500);
 
     const overview = await service.getPomodoroOverview(USER_A);
-    expect(overview.sessions).toHaveLength(1);
+    expect(overview.sessions).toHaveLength(2);
+    expect(overview.state.remainingSeconds).toBe(1500);
   });
 
   it("enforces unique normalized bookmark URLs per user while allowing across users", async () => {

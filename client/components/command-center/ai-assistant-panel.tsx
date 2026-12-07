@@ -6,6 +6,7 @@ import { Sparkles, RotateCcw } from "lucide-react";
 import { useAgentChat } from "@/hooks/use-agent-chat";
 import { MessageList } from "@/components/agent/message-list";
 import { MessageInput } from "@/components/agent/message-input";
+import { Button } from "@/components/ui/button";
 
 const EXAMPLE_PROMPTS = [
   "Give me today's productivity summary",
@@ -15,11 +16,6 @@ const EXAMPLE_PROMPTS = [
 ];
 
 interface AiAssistantPanelProps {
-  /**
-   * Called after the agent finishes a turn that performed at least one
-   * successful action, so the dashboard can refresh affected widgets
-   * (e.g. a newly sent email or created event).
-   */
   onActionsCompleted?: () => void;
 }
 
@@ -32,8 +28,6 @@ export function AiAssistantPanel({
   const handleSend = useCallback(
     async (prompt: string) => {
       await send(prompt);
-      // Refresh dashboard widgets in case the turn sent an email or
-      // created/updated a calendar event.
       onActionsCompleted?.();
     },
     [send, onActionsCompleted]
@@ -42,29 +36,32 @@ export function AiAssistantPanel({
   return (
     <section
       aria-label="AI assistant"
-      className="relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card"
+      className="relative flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
     >
-      <div className="flex items-center gap-2.5 border-b border-border/60 p-5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-300">
-          <Sparkles className="h-4 w-4" />
+      <div className="flex items-center gap-2.5 border-b border-border/70 px-5 py-3.5">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/25 bg-emerald-500/12 text-emerald-300">
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
         </span>
 
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-foreground">Ask Stelix</h3>
+          <h2 className="text-sm font-semibold text-foreground">Ask Stelix</h2>
           <p className="truncate text-xs text-muted-foreground">
-            Natural language for email &amp; calendar.
+            Natural language for email, calendar &amp; productivity.
           </p>
         </div>
 
         {active && (
-          <button
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
             onClick={reset}
             aria-label="Start a new conversation"
-            className="ml-auto flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-400 transition hover:text-white"
+            className="ml-auto"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
             New
-          </button>
+          </Button>
         )}
       </div>
 
@@ -74,7 +71,7 @@ export function AiAssistantPanel({
         </div>
       ) : (
         <div className="p-5">
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-muted-foreground">
             Try one of these to get started:
           </p>
 
@@ -82,9 +79,10 @@ export function AiAssistantPanel({
             {EXAMPLE_PROMPTS.map((prompt) => (
               <button
                 key={prompt}
+                type="button"
                 onClick={() => handleSend(prompt)}
                 disabled={loading}
-                className="rounded-full border border-white/10 bg-white/[0.02] px-3 py-1.5 text-xs text-zinc-400 transition hover:border-white/20 hover:text-white disabled:opacity-50"
+                className="rounded-full border border-border bg-surface-recessed px-3 py-1.5 text-left text-xs text-muted-foreground transition hover:border-emerald-500/35 hover:text-foreground disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {prompt}
               </button>
@@ -93,7 +91,7 @@ export function AiAssistantPanel({
         </div>
       )}
 
-      <div className="border-t border-white/5 p-3">
+      <div className="border-t border-border/70 p-3">
         <MessageInput onSend={handleSend} disabled={loading} />
       </div>
     </section>

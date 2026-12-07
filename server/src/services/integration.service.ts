@@ -26,16 +26,26 @@ export class IntegrationService {
       integrations.map((integration) => [integration.provider, integration])
     );
 
-    return INTEGRATION_PROVIDERS.map((provider) => {
-      const integration = byProvider.get(provider);
+    return Promise.all(
+      INTEGRATION_PROVIDERS.map(async (provider) => {
+        const integration = byProvider.get(provider);
+        const corsairConnected = status[provider] === "connected";
+        const flaggedReconnect =
+          integration || corsairConnected
+            ? await this.corsairService.isReconnectRequired(userId, provider)
+            : false;
+        const reconnectRequired =
+          flaggedReconnect || (Boolean(integration) && !corsairConnected);
 
-      return {
-        id: integration?.id ?? null,
-        provider,
-        connected: status[provider] === "connected",
-        corsairAccountId: integration?.corsairAccountId ?? null,
-      };
-    });
+        return {
+          id: integration?.id ?? null,
+          provider,
+          connected: corsairConnected && !reconnectRequired,
+          reconnectRequired,
+          corsairAccountId: integration?.corsairAccountId ?? null,
+        };
+      })
+    );
   }
 
   public async disconnectIntegration(

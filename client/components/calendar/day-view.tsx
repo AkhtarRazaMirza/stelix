@@ -15,8 +15,8 @@ export function DayView({ cursor, events, onSelectEvent }: DayViewProps) {
 
   if (dayEvents.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-white/10 px-6 py-12 text-center">
-        <p className="text-sm text-zinc-400">
+      <div className="rounded-xl border border-dashed border-border bg-card/50 px-6 py-12 text-center">
+        <p className="text-sm text-muted-foreground">
           No events on{" "}
           {cursor.toLocaleDateString(undefined, {
             weekday: "long",
@@ -30,36 +30,37 @@ export function DayView({ cursor, events, onSelectEvent }: DayViewProps) {
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       {dayEvents.map((event) => (
         <button
           key={event.id}
+          type="button"
           onClick={() => onSelectEvent(event.id)}
-          className="flex w-full items-start gap-4 rounded-xl border border-white/10 bg-[#111111] p-4 text-left transition hover:border-white/20 hover:bg-white/[0.03]"
+          className="flex w-full items-start gap-4 rounded-xl border border-border bg-card p-4 text-left transition hover:border-emerald-500/30 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div className="w-20 shrink-0 text-sm text-zinc-400">
+          <div className="w-20 shrink-0 text-sm font-medium tabular-nums text-muted-foreground">
             {timeLabel(event.startTime)}
           </div>
 
           <div className="min-w-0 flex-1">
-            <p className="font-medium text-white">{event.title}</p>
+            <p className="font-medium text-foreground">{event.title}</p>
 
-            <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-zinc-500">
+            <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
               <span className="flex items-center gap-1">
-                <Clock className="h-3 w-3" />
+                <Clock className="h-3 w-3" aria-hidden="true" />
                 {timeLabel(event.startTime)} – {timeLabel(event.endTime)}
               </span>
 
               {event.location && (
                 <span className="flex items-center gap-1">
-                  <MapPin className="h-3 w-3" />
+                  <MapPin className="h-3 w-3" aria-hidden="true" />
                   {event.location}
                 </span>
               )}
 
               {event.attendeeCount > 0 && (
                 <span className="flex items-center gap-1">
-                  <Users className="h-3 w-3" />
+                  <Users className="h-3 w-3" aria-hidden="true" />
                   {event.attendeeCount}
                 </span>
               )}

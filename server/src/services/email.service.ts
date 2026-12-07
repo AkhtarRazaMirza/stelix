@@ -1,4 +1,4 @@
-import { CorsairService } from "./corsair.service.js";
+import { CorsairService, runProviderOperation } from "./corsair.service.js";
 import { IntegrationGuard } from "./integration.guard.js";
 import { fetchMessageWithCache } from "./gmail.service.js";
 
@@ -60,15 +60,26 @@ export class EmailService {
     this.corsairService.logProviderOperation(userId, "gmail", "list_messages");
 
     const tenant = this.corsairService.resolveTenant(userId);
-    const response = await tenant.gmail.api.messages.list({ maxResults: 10 });
-
-    const messages = response.messages ?? [];
-
-    const emails = await Promise.all(
-      messages.slice(0, 10).map(async (message: GmailListMessage) => {
-        const email = await fetchMessageWithCache(tenant.gmail.api, message.id, ["From", "Subject"]);
-        return mapEmail(email as GmailMessage);
-      })
+    const emails = await runProviderOperation(
+      this.corsairService,
+      userId,
+      "gmail",
+      async () => {
+        const response = await tenant.gmail.api.messages.list({
+          maxResults: 10,
+        });
+        const messages = response.messages ?? [];
+        return Promise.all(
+          messages.slice(0, 10).map(async (message: GmailListMessage) => {
+            const email = await fetchMessageWithCache(
+              tenant.gmail.api,
+              message.id,
+              ["From", "Subject"]
+            );
+            return mapEmail(email as GmailMessage);
+          })
+        );
+      }
     );
 
     emailCache.set(userId, { emails, fetchedAt: Date.now() });
@@ -83,18 +94,27 @@ export class EmailService {
     });
 
     const tenant = this.corsairService.resolveTenant(userId);
-    const response = await tenant.gmail.api.messages.list({
-      q: query,
-      maxResults: 10,
-    });
-
-    const messages = response.messages ?? [];
-
-    const emails = await Promise.all(
-      messages.slice(0, 10).map(async (message: GmailListMessage) => {
-        const email = await fetchMessageWithCache(tenant.gmail.api, message.id, ["From", "Subject"]);
-        return mapEmail(email as GmailMessage);
-      })
+    const emails = await runProviderOperation(
+      this.corsairService,
+      userId,
+      "gmail",
+      async () => {
+        const response = await tenant.gmail.api.messages.list({
+          q: query,
+          maxResults: 10,
+        });
+        const messages = response.messages ?? [];
+        return Promise.all(
+          messages.slice(0, 10).map(async (message: GmailListMessage) => {
+            const email = await fetchMessageWithCache(
+              tenant.gmail.api,
+              message.id,
+              ["From", "Subject"]
+            );
+            return mapEmail(email as GmailMessage);
+          })
+        );
+      }
     );
 
     return emails;
@@ -108,7 +128,12 @@ export class EmailService {
     });
 
     const tenant = this.corsairService.resolveTenant(userId);
-    const email = await fetchMessageWithCache(tenant.gmail.api, emailId);
+    const email = await runProviderOperation(
+      this.corsairService,
+      userId,
+      "gmail",
+      () => fetchMessageWithCache(tenant.gmail.api, emailId)
+    );
 
     return mapEmail(email as GmailMessage);
   }

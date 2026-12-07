@@ -48,30 +48,35 @@ const features = [
 
 export function FeaturesSection() {
   return (
-    <section className="py-20">
-      <div className="mx-auto max-w-7xl px-6">
-        <div className="mb-14 text-center">
-          <h2 className="text-3xl font-bold text-foreground sm:text-4xl">
+    <section className="py-16 sm:py-20">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="mb-12 text-center">
+          <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
+            Unified Workspace
+          </p>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
             Everything in One Place
           </h2>
         </div>
 
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {features.map((feature) => {
             const Icon = feature.icon;
 
             return (
               <div
                 key={feature.title}
-                className="rounded-2xl border border-border bg-card p-8 transition hover:border-emerald-500/30"
+                className="rounded-2xl border border-border bg-card p-6 transition hover:border-emerald-500/30"
               >
-                <Icon className="mb-4 h-7 w-7 text-emerald-400" />
+                <span className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-300">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
 
-                <h3 className="mb-2 text-xl font-semibold text-foreground">
+                <h3 className="mb-1.5 text-lg font-semibold text-foreground">
                   {feature.title}
                 </h3>
 
-                <p className="text-muted-foreground">
+                <p className="text-sm leading-relaxed text-muted-foreground">
                   {feature.description}
                 </p>
               </div>

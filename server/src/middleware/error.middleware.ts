@@ -5,9 +5,21 @@ import jwt from "jsonwebtoken";
 import {
   AppError,
   ValidationError,
+  redactSensitiveText,
 } from "../errors/app.errors.js";
 import { logger } from "../config/logger.js";
 import type { AuthRequest } from "./auth.middleware.js";
+
+function getPgErrorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const direct = (error as { code?: unknown }).code;
+  if (typeof direct === "string") return direct;
+  const cause = (error as { cause?: unknown }).cause;
+  if (cause && typeof cause === "object" && typeof (cause as { code?: unknown }).code === "string") {
+    return (cause as { code: string }).code;
+  }
+  return undefined;
+}
 
 export function errorMiddleware(
   error: unknown,
@@ -83,11 +95,41 @@ export function errorMiddleware(
     return;
   }
 
+  const pgCode = getPgErrorCode(error);
+  if (pgCode === "42P01" || pgCode === "42703") {
+    logger.error("Database schema mismatch (missing table or column)", {
+      userId: authReq.userId,
+      requestId: authReq.requestId,
+      route: req.path,
+      pgCode,
+      error: redactSensitiveText(
+        error instanceof Error ? error.message : "Unknown error"
+      ),
+      stack:
+        error instanceof Error && error.stack
+          ? redactSensitiveText(error.stack)
+          : undefined,
+    });
+
+    res.status(503).json({
+      error:
+        "Database schema is out of date. Run database migrations before serving requests.",
+      code: "DATABASE_MIGRATION_REQUIRED",
+    });
+    return;
+  }
+
   logger.error("Unhandled server error", {
     userId: authReq.userId,
     requestId: authReq.requestId,
     route: req.path,
-    error: error instanceof Error ? error.message : "Unknown error",
+    error: redactSensitiveText(
+      error instanceof Error ? error.message : "Unknown error"
+    ),
+    stack:
+      error instanceof Error && error.stack
+        ? redactSensitiveText(error.stack)
+        : undefined,
   });
 
   res.status(500).json({

@@ -10,6 +10,8 @@ import { CommandCenterErrorState } from "./error-state";
 import { WidgetSkeleton } from "./loading-state";
 import type { SectionStatus } from "@/lib/api/command-center";
 import { clockTime } from "./utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 interface CalendarWidgetProps {
   status: SectionStatus;
@@ -70,18 +72,19 @@ function CalendarWidgetComponent({
       title="Today"
       icon={Calendar}
       badge={
-        <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-xs font-medium text-zinc-300">
+        <Badge variant="outline">
           {todayCount} meeting{todayCount === 1 ? "" : "s"}
-        </span>
+        </Badge>
       }
       action={
         status === "connected" ? (
           <button
+            type="button"
             onClick={onViewAll}
-            className="flex items-center gap-1 text-xs text-zinc-400 transition hover:text-white"
+            className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             View all
-            <ArrowRight className="h-3 w-3" />
+            <ArrowRight className="h-3 w-3" aria-hidden="true" />
           </button>
         ) : null
       }
@@ -94,16 +97,23 @@ function CalendarWidgetComponent({
           <CommandCenterEmptyState
             icon={Calendar}
             title="No calendar connected"
-            description="Connect Google Calendar to see today's schedule."
+            description="Connect Google Calendar in Settings to see today's schedule."
             compact
           >
-            <button
-              onClick={onConnect}
-              className="rounded-lg bg-white px-4 py-2 text-sm font-medium text-black transition hover:bg-zinc-200"
-            >
+            <Button size="sm" onClick={onConnect}>
               Connect Calendar
-            </button>
+            </Button>
           </CommandCenterEmptyState>
+        </div>
+      ) : status === "reconnect-required" ? (
+        <div className="p-5">
+          <CommandCenterErrorState
+            title="Calendar needs reconnection"
+            description="Your Google Calendar authorization expired or was revoked. Reconnect to view today's schedule."
+            actionLabel="Reconnect Calendar"
+            onAction={onConnect}
+            compact
+          />
         </div>
       ) : status === "error" ? (
         <div className="p-5">
@@ -133,18 +143,19 @@ function CalendarWidgetComponent({
             return (
               <li key={event.id}>
                 <button
+                  type="button"
                   onClick={() => onSelectEvent(event.id)}
-                  className="flex w-full items-stretch gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-left transition hover:border-white/15 hover:bg-white/[0.04]"
+                  className="flex w-full items-stretch gap-3 rounded-xl border border-border/70 bg-surface-recessed p-3 text-left transition hover:border-emerald-500/30 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span
                     className={`w-1 shrink-0 rounded-full ${
                       live
-                        ? "bg-blue-400"
+                        ? "bg-emerald-400"
                         : ended
-                          ? "bg-zinc-700"
-                          : "bg-white/30"
+                          ? "bg-muted-foreground/30"
+                          : "bg-emerald-500/45"
                     }`}
-                    aria-hidden
+                    aria-hidden="true"
                   />
 
                   <span className="min-w-0 flex-1">
@@ -158,9 +169,9 @@ function CalendarWidgetComponent({
                       </span>
 
                       {live && (
-                        <span className="shrink-0 rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-300">
+                        <Badge variant="success" className="text-[10px] uppercase">
                           Now
-                        </span>
+                        </Badge>
                       )}
                     </span>
 
@@ -171,7 +182,7 @@ function CalendarWidgetComponent({
 
                       {event.location && (
                         <span className="flex min-w-0 items-center gap-1">
-                          <MapPin className="h-3 w-3 shrink-0" />
+                          <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
                           <span className="truncate">{event.location}</span>
                         </span>
                       )}

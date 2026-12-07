@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadingState } from "@/components/ui/loading-state";
+import { ErrorState } from "@/components/ui/error-state";
 import {
   getPreferences,
   getWeather,
@@ -42,15 +43,15 @@ function WeatherGlyph({
   if (code === "02")
     return <CloudSun className={`${className} text-amber-300`} />;
   if (code === "03" || code === "04")
-    return <Cloud className={`${className} text-zinc-300`} />;
+    return <Cloud className={`${className} text-foreground/80`} />;
   if (code === "09" || code === "10")
-    return <CloudRain className={`${className} text-blue-400`} />;
+    return <CloudRain className={`${className} text-sky-400`} />;
   if (code === "11")
     return <CloudLightning className={`${className} text-yellow-400`} />;
   if (code === "13")
     return <Snowflake className={`${className} text-cyan-300`} />;
   if (code === "50")
-    return <CloudFog className={`${className} text-zinc-400`} />;
+    return <CloudFog className={`${className} text-muted-foreground`} />;
   return <CloudSun className={`${className} text-amber-300`} />;
 }
 
@@ -59,10 +60,12 @@ export default function WeatherPage() {
   const [unit, setUnit] = useState<"metric" | "imperial">("metric");
   const [weather, setWeather] = useState<WeatherResult | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
 
   const loadInitial = useCallback(async () => {
     try {
+      setLoadError(null);
       const [prefRes, wRes] = await Promise.all([
         getPreferences(),
         getWeather({}),
@@ -73,7 +76,9 @@ export default function WeatherPage() {
       setUnit(tempUnit);
       setWeather(wRes.weather);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to load weather");
+      const msg = err instanceof Error ? err.message : "Failed to load weather";
+      setLoadError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -113,7 +118,10 @@ export default function WeatherPage() {
     setSearching(true);
     try {
       await updatePreferences({ tempUnit: nextUnit });
-      const res = await getWeather({ city: cityInput.trim() || "Mumbai", unit: nextUnit });
+      const res = await getWeather({
+        city: cityInput.trim() || "Mumbai",
+        unit: nextUnit,
+      });
       setWeather(res.weather);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to switch unit");
@@ -162,38 +170,43 @@ export default function WeatherPage() {
 
   return (
     <AppShell>
-      <div className="space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <PageHeader
-            title="Weather Forecast"
-            description="Server-proxied OpenWeatherMap conditions with response caching and location detection."
-          />
-
-          <div className="inline-flex rounded-lg border border-white/10 bg-[#111111] p-1">
-            <button
-              type="button"
-              onClick={() => handleUnitChange("metric")}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                unit === "metric"
-                  ? "bg-white text-black"
-                  : "text-zinc-400 hover:text-white"
-              }`}
+      <div className="mx-auto max-w-7xl space-y-6">
+        <PageHeader
+          title="Weather Forecast"
+          description="Server-proxied OpenWeatherMap conditions with response caching and location detection."
+          actions={
+            <div
+              role="group"
+              aria-label="Temperature unit"
+              className="inline-flex rounded-xl border border-border bg-card p-1"
             >
-              °C Metric
-            </button>
-            <button
-              type="button"
-              onClick={() => handleUnitChange("imperial")}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                unit === "imperial"
-                  ? "bg-white text-black"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-            >
-              °F Imperial
-            </button>
-          </div>
-        </div>
+              <button
+                type="button"
+                aria-pressed={unit === "metric"}
+                onClick={() => handleUnitChange("metric")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  unit === "metric"
+                    ? "border border-emerald-500/30 bg-emerald-500/15 text-emerald-200"
+                    : "border border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                °C Metric
+              </button>
+              <button
+                type="button"
+                aria-pressed={unit === "imperial"}
+                onClick={() => handleUnitChange("imperial")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  unit === "imperial"
+                    ? "border border-emerald-500/30 bg-emerald-500/15 text-emerald-200"
+                    : "border border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                °F Imperial
+              </button>
+            </div>
+          }
+        />
 
         {/* Location Controls */}
         <Card className="p-4">
@@ -202,17 +215,20 @@ export default function WeatherPage() {
             className="flex flex-col gap-3 sm:flex-row"
           >
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
               <Input
                 value={cityInput}
                 onChange={(e) => setCityInput(e.target.value)}
                 placeholder="Enter city name (e.g. Mumbai, Bengaluru, London)..."
                 aria-label="Search weather city"
-                className="border-white/10 bg-black pl-9 text-white"
+                className="pl-9"
               />
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button type="submit" disabled={searching}>
                 {searching ? "Loading..." : "Search City"}
               </Button>
@@ -222,7 +238,7 @@ export default function WeatherPage() {
                 onClick={handleGeolocation}
                 disabled={searching}
               >
-                <LocateFixed className="mr-1.5 h-4 w-4" />
+                <LocateFixed className="h-4 w-4" aria-hidden="true" />
                 Use GPS
               </Button>
             </div>
@@ -230,72 +246,82 @@ export default function WeatherPage() {
         </Card>
 
         {loading ? (
-          <LoadingState />
+          <LoadingState variant="split" label="Loading weather forecast..." />
+        ) : loadError ? (
+          <ErrorState
+            title="Unable to load weather"
+            description={loadError}
+            onRetry={loadInitial}
+          />
         ) : !weather ? null : weather.configured === false ? (
-          <Card className="border-amber-500/30 bg-amber-500/5 p-6">
-            <h2 className="text-lg font-semibold text-amber-300">
+          <Card className="border-amber-500/30 bg-amber-500/[0.06] p-6">
+            <h2 className="text-lg font-semibold text-amber-200">
               OpenWeatherMap API Key Not Configured
             </h2>
-            <p className="mt-2 text-sm text-zinc-300">{weather.message}</p>
-            <p className="mt-3 text-xs text-zinc-400">
-              Set <code className="rounded bg-black px-1.5 py-0.5 text-amber-200">OWM_API_KEY</code> in{" "}
-              <code className="rounded bg-black px-1.5 py-0.5 text-amber-200">server/.env</code> to enable live weather telemetry on the server without exposing keys to the browser.
+            <p className="mt-2 text-sm text-foreground/90">{weather.message}</p>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Set{" "}
+              <code className="rounded bg-surface-recessed px-1.5 py-0.5 font-mono text-amber-200">
+                OWM_API_KEY
+              </code>{" "}
+              in{" "}
+              <code className="rounded bg-surface-recessed px-1.5 py-0.5 font-mono text-amber-200">
+                server/.env
+              </code>{" "}
+              to enable live weather telemetry on the server without exposing keys to the browser.
             </p>
           </Card>
         ) : "error" in weather ? (
-          <Card className="border-red-500/30 bg-red-500/5 p-6">
-            <h2 className="text-lg font-semibold text-red-400">
-              Weather Unavailable
-            </h2>
-            <p className="mt-2 text-sm text-zinc-300">{weather.error}</p>
-          </Card>
+          <ErrorState
+            title="Weather Unavailable"
+            description={weather.error}
+            kind="integration"
+            onRetry={loadInitial}
+          />
         ) : (
           <>
             <Card className="p-6">
               <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
                 <div className="flex items-center gap-5">
-                  <div className="flex h-20 w-20 items-center justify-center rounded-2xl border border-white/10 bg-black/50">
+                  <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-border bg-surface-recessed">
                     <WeatherGlyph icon={weather.icon} className="h-12 w-12" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <MapPin className="h-4 w-4 text-zinc-400" />
-                      <h2 className="text-2xl font-bold text-white">
+                      <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <h2 className="truncate text-2xl font-semibold text-foreground">
                         {weather.location}
                         {weather.country ? `, ${weather.country}` : ""}
                       </h2>
                     </div>
-                    <p className="mt-1 text-sm capitalize text-zinc-400">
+                    <p className="mt-1 text-sm capitalize text-muted-foreground">
                       {weather.description || weather.condition}
                     </p>
-                    <Badge
-                      variant="outline"
-                      className="mt-2 border-white/10 text-xs text-zinc-400"
-                    >
+                    <Badge variant="outline" className="mt-2">
                       Cached at {new Date(weather.cachedAt).toLocaleTimeString()}
                     </Badge>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-8">
+                <div className="flex flex-wrap items-center gap-6 md:gap-8">
                   <div>
-                    <p className="text-5xl font-bold text-white">
+                    <p className="text-4xl font-semibold tabular-nums text-foreground sm:text-5xl">
                       {Math.round(weather.temp)}
                       {unitLabel}
                     </p>
-                    <p className="mt-1 text-xs text-zinc-400">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       Feels like {Math.round(weather.feelsLike)}
                       {unitLabel}
                     </p>
                   </div>
 
-                  <div className="space-y-2 border-l border-white/10 pl-6 text-sm text-zinc-300">
+                  <div className="space-y-2 border-t border-border pt-3 text-sm text-foreground/90 md:border-t-0 md:border-l md:pt-0 md:pl-6">
                     <div className="flex items-center gap-2">
-                      <Droplets className="h-4 w-4 text-blue-400" />
+                      <Droplets className="h-4 w-4 text-sky-400" aria-hidden="true" />
                       <span>Humidity: {weather.humidity}%</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Wind className="h-4 w-4 text-emerald-400" />
+                      <Wind className="h-4 w-4 text-emerald-400" aria-hidden="true" />
                       <span>
                         Wind: {weather.windSpeed} {windLabel}
                       </span>
@@ -306,27 +332,27 @@ export default function WeatherPage() {
             </Card>
 
             <div>
-              <h3 className="mb-3 text-base font-semibold text-white">
+              <h3 className="mb-3 text-base font-semibold text-foreground">
                 5-Day Forecast
               </h3>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 {weather.forecast.map((day) => (
                   <Card key={day.date} className="p-4 text-center">
-                    <p className="text-sm font-medium text-zinc-300">
+                    <p className="text-sm font-medium text-foreground/90">
                       {day.label}
                     </p>
                     <div className="my-3 flex justify-center">
                       <WeatherGlyph icon={day.icon} className="h-8 w-8" />
                     </div>
-                    <p className="text-sm font-semibold text-white">
+                    <p className="text-sm font-semibold tabular-nums text-foreground">
                       {Math.round(day.tempMax)}
                       {unitLabel}{" "}
-                      <span className="font-normal text-zinc-500">
+                      <span className="font-normal text-muted-foreground">
                         / {Math.round(day.tempMin)}
                         {unitLabel}
                       </span>
                     </p>
-                    <p className="mt-1 text-xs text-zinc-400">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {day.condition}
                     </p>
                   </Card>

@@ -42,11 +42,6 @@ function relativeTime(ts: number): string {
 
 const MAX_ITEMS = 6;
 
-/**
- * The feed is intentionally derived from real Gmail/Calendar data only.
- * Priority 5 (AI agent) can push synthetic activity items into the same
- * shape, so the rendering layer is already future-ready.
- */
 function buildActivity(
   sentEmails: EmailSummary[],
   recentEvents: EventSummary[]
@@ -106,15 +101,15 @@ function ActivityFeedComponent({
             return (
               <li
                 key={item.id}
-                className="flex items-start gap-3 rounded-lg px-2 py-2.5"
+                className="flex items-start gap-3 rounded-lg px-2.5 py-2.5 transition hover:bg-muted/30"
               >
-                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-300">
-                  <Icon className="h-3.5 w-3.5" />
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-recessed text-muted-foreground">
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                 </span>
 
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-white">
+                    <span className="text-sm font-medium text-foreground">
                       {item.text}
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground">

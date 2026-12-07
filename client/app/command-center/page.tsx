@@ -16,6 +16,7 @@ import {
   NotebookPen,
   PenSquare,
   Settings,
+  Sparkles,
   Timer,
   Users,
   Wallet,
@@ -61,6 +62,7 @@ import { useCommandCenter } from "@/hooks/use-command-center";
 import { getEvent } from "@/lib/api/calendar";
 import { ApiError } from "@/lib/api/client";
 import type { EventDetail } from "@/types/calendar";
+import { toast } from "sonner";
 
 function greetingForHour(hour: number): string {
   if (hour < 12) return "Good morning";
@@ -90,14 +92,14 @@ export default function CommandCenterPage() {
     null
   );
 
-  // Global keyboard shortcuts:
-  //   Cmd/Ctrl+K  toggle command palette
-  //   C           compose email
-  //   M           schedule meeting
-  // Single-key shortcuts are ignored while typing in a field or when any
-  // overlay (palette / modal / event drawer) is already open.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && selectedEvent) {
+        event.preventDefault();
+        setSelectedEvent(null);
+        return;
+      }
+
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setPaletteOpen((prev) => !prev);
@@ -142,6 +144,7 @@ export default function CommandCenterPage() {
       setSelectedEvent(event);
     } catch (error) {
       if (error instanceof ApiError) {
+        toast.error(error.message);
         setSelectedEvent(null);
       }
     }
@@ -168,7 +171,6 @@ export default function CommandCenterPage() {
     []
   );
 
-  // Static command palette entries: pages + quick actions.
   const staticCommands: CommandItem[] = useMemo(
     () => [
       {
@@ -201,6 +203,14 @@ export default function CommandCenterPage() {
         icon: Calendar,
         keywords: "events meetings schedule",
         onSelect: () => router.push("/calendar"),
+      },
+      {
+        id: "nav-agent",
+        label: "Go to Agent",
+        group: "Pages",
+        icon: Sparkles,
+        keywords: "ai chat",
+        onSelect: () => router.push("/agent"),
       },
       {
         id: "nav-assistant",
@@ -308,14 +318,12 @@ export default function CommandCenterPage() {
   const subtitleParts: string[] = [];
   if (integrations.gmail && inbox.status === "connected") {
     subtitleParts.push(
-      `${inbox.unreadCount} unread email${inbox.unreadCount === 1 ? "" : "s"
-      }`
+      `${inbox.unreadCount} unread email${inbox.unreadCount === 1 ? "" : "s"}`
     );
   }
   if (integrations.calendar && calendar.status === "connected") {
     subtitleParts.push(
-      `${calendar.todayCount} meeting${calendar.todayCount === 1 ? "" : "s"
-      } today`
+      `${calendar.todayCount} meeting${calendar.todayCount === 1 ? "" : "s"} today`
     );
   }
   const subtitle =
@@ -323,7 +331,7 @@ export default function CommandCenterPage() {
       ? "Syncing your workspace..."
       : subtitleParts.length > 0
         ? `You have ${subtitleParts.join(" and ")}.`
-        : "Connect Gmail and Calendar to power up your workspace.";
+        : "Connect Gmail and Calendar in Settings to power up your command center.";
 
   return (
     <AppShell>
@@ -348,6 +356,7 @@ export default function CommandCenterPage() {
           metrics={metrics}
           gmailConnected={integrations.gmail}
           calendarConnected={integrations.calendar}
+          loading={!integrationsReady}
         />
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -399,7 +408,10 @@ export default function CommandCenterPage() {
       {composeOpen && (
         <ComposeEmailModal
           onClose={() => setComposeOpen(false)}
-          onSent={refresh}
+          onSent={() => {
+            toast.success("Email sent");
+            void refresh();
+          }}
         />
       )}
 
@@ -409,13 +421,26 @@ export default function CommandCenterPage() {
           defaultStart={defaultStart}
           defaultEnd={defaultEnd}
           onClose={() => setCreateOpen(false)}
-          onCreated={refresh}
+          onCreated={() => {
+            toast.success("Calendar event created");
+            void refresh();
+          }}
         />
       )}
 
       {selectedEvent && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/50">
-          <div className="h-full w-full max-w-md border-l border-white/10 bg-[#0A0A0A]">
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-xs"
+          onClick={() => setSelectedEvent(null)}
+          role="presentation"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Event details"
+            className="h-full w-full max-w-md border-l border-border bg-popover shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <EventDetails
               event={selectedEvent}
               onClose={() => setSelectedEvent(null)}
@@ -423,10 +448,14 @@ export default function CommandCenterPage() {
                 setSelectedEvent(null);
                 setRescheduleEvent(event);
               }}
-              onUpdated={refresh}
+              onUpdated={() => {
+                toast.success("Event updated");
+                void refresh();
+              }}
               onDeleted={() => {
+                toast.success("Event deleted");
                 setSelectedEvent(null);
-                refresh();
+                void refresh();
               }}
             />
           </div>
@@ -437,7 +466,10 @@ export default function CommandCenterPage() {
         <RescheduleModal
           event={rescheduleEvent}
           onClose={() => setRescheduleEvent(null)}
-          onRescheduled={refresh}
+          onRescheduled={() => {
+            toast.success("Event rescheduled");
+            void refresh();
+          }}
         />
       )}
     </AppShell>

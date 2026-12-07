@@ -59,8 +59,9 @@ export class OAuthService {
 
     await this.upsertIntegration(userId, provider);
 
-    // Invalidate cached Corsair connection status so the next GET /api/integrations call receives fresh state
-    new CorsairService().clearConnectionStatusCache(userId);
+    // Clear cached Corsair status and any prior reconnect-required flag so the
+    // next GET /api/integrations call immediately reflects the new connection.
+    new CorsairService().clearReconnectRequired(userId, provider);
 
     logger.info("OAuth callback completed", { userId, provider });
 

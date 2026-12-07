@@ -5,10 +5,6 @@ import type {
 
 import { getGroqClient } from "../config/ai.js";
 import { logger } from "../config/logger.js";
-import { db } from "../config/db.js";
-import { aiChatsTable } from "../db/schema.js";
-import { eq, desc } from "drizzle-orm";
-
 import { AppError, IntegrationNotConnectedError } from "../errors/app.errors.js";
 import { GmailService } from "../services/gmail.service.js";
 import { CalendarService } from "../services/calendar.service.js";
@@ -19,23 +15,39 @@ import { createCalendarTools } from "./tools/calendar.tool.js";
 import { createSearchTool } from "./tools/search.tool.js";
 import { createProductivityTools } from "./tools/productivity.tool.js";
 import { ToolArgumentError } from "./tools/tool-helpers.js";
+import {
+  AgentExecutionStore,
+  computeActionHash,
+  mapRowToAction,
+  reconciliationGuidanceForTool,
+  type StoredToolExecution,
+} from "./agent-execution.store.js";
 
 import type {
   AgentAction,
-  AgentMessage,
   AgentResponse,
   ToolDefinition,
+  ToolExecutionResult,
 } from "./agent.types.js";
 
-const MODEL = "llama-3.3-70b-versatile";
+const MODEL = "openai/gpt-oss-20b";
 /** Max LLM round-trips per request — bounds latency and cost for multi-step. */
 const MAX_ITERATIONS = 5;
-/** How many prior turns to replay as lightweight conversation context. */
-const HISTORY_LIMIT = 6;
 
-function systemPrompt(): string {
+export interface AgentChatOptions {
+  idempotencyKey?: string | undefined;
+}
+
+class AmbiguousExecutionStopError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AmbiguousExecutionStopError";
+  }
+}
+
+function systemPrompt(priorActions: StoredToolExecution[]): string {
   const now = new Date();
-  return `You are Stelix, an AI productivity operating system assistant that manages the user's Gmail, Google Calendar, tasks, focus sessions, budgets, habits, and notes through tools.
+  const base = `You are Stelix, an AI productivity operating system assistant that manages the user's Gmail, Google Calendar, tasks, focus sessions, budgets, habits, and notes through tools.
 
 Current date and time: ${now.toISOString()} (${now.toLocaleString()}).
 
@@ -47,6 +59,41 @@ Guidelines:
 - Ask for explicit user confirmation before destructive operations (such as deleting tasks or cancelling events) or sending external emails if the user did not explicitly request sending right away.
 - If a required detail is genuinely missing (e.g. no recipient for an email), ask the user a brief clarifying question instead of guessing.
 - Keep final replies concise, friendly, and confirm what was done. Do not invent data that no tool returned.`;
+
+  if (priorActions.length === 0) {
+    return base;
+  }
+
+  const completedSummary = priorActions
+    .map(
+      (action) =>
+        `- ${action.toolName}: ${action.summary} (result: ${JSON.stringify(action.resultData ?? {})})`
+    )
+    .join("\n");
+
+  return `${base}
+
+CRITICAL RECOVERY NOTICE:
+The following action(s) already SUCCEEDED in an interrupted attempt of this exact request. Do NOT re-execute these already-completed side effects; summarize their results accurately or continue only with remaining unexecuted steps:
+${completedSummary}`;
+}
+
+function buildPartialSuccessMessage(succeededActions: AgentAction[]): string {
+  const summaries = succeededActions.map((a) => a.summary).join("; ");
+  const plural = succeededActions.length === 1 ? "" : "s";
+  const pronoun = succeededActions.length === 1 ? "It was" : "They were";
+  return `Completed ${succeededActions.length} action${plural} (${summaries}), but the AI summary step was interrupted before a final reply could be generated. ${pronoun} executed safely and will not be duplicated if you retry.`;
+}
+
+function buildAmbiguousOutcomeMessage(actions: AgentAction[]): string {
+  const ambiguous = actions.filter((a) => a.status === "ambiguous");
+  const succeeded = actions.filter((a) => a.status === "success");
+  const ambiguousSummary = ambiguous.map((a) => a.summary).join(" ");
+  const prefix =
+    succeeded.length > 0
+      ? `Completed ${succeeded.length} action${succeeded.length === 1 ? "" : "s"} (${succeeded.map((a) => a.summary).join("; ")}), however another action ended in an uncertain state. `
+      : "An external action ended in an uncertain state and was not retried automatically to prevent duplicates. ";
+  return `${prefix}${ambiguousSummary}`.trim();
 }
 
 export class AgentService {
@@ -57,7 +104,8 @@ export class AgentService {
   constructor(
     gmailService: GmailService = new GmailService(),
     calendarService: CalendarService = new CalendarService(),
-    productivityService: ProductivityService = new ProductivityService()
+    productivityService: ProductivityService = new ProductivityService(),
+    private readonly executionStore: AgentExecutionStore = new AgentExecutionStore()
   ) {
     this.tools = [
       ...createGmailTools(gmailService),
@@ -69,20 +117,43 @@ export class AgentService {
     this.toolSchemas = this.tools.map((tool) => tool.schema);
   }
 
-  async chat(userId: string, message: string): Promise<AgentResponse> {
+  async chat(
+    userId: string,
+    message: string,
+    options: AgentChatOptions = {}
+  ): Promise<AgentResponse> {
     logger.info("Agent request received", {
       userId,
       messageLength: message.length,
     });
 
-    // Load prior turns BEFORE persisting the current message so it is not
-    // duplicated in the context window.
-    const history = await this.loadHistory(userId);
+    const begin = await this.executionStore.beginOrResumeRun({
+      userId,
+      message,
+      ...(options.idempotencyKey
+        ? { idempotencyKey: options.idempotencyKey }
+        : {}),
+    });
 
-    await this.persist(userId, "user", message);
+    if (begin.kind === "completed") {
+      logger.info("Agent request served from idempotent cache", {
+        userId,
+        runId: begin.run.id,
+        actionCount: begin.actions.length,
+      });
+      return {
+        response: begin.response,
+        actions: begin.actions,
+        deduplicated: true,
+        runId: begin.run.id,
+      };
+    }
+
+    const { run, priorActions, resumedFromPartial } = begin;
+    const history = await this.executionStore.loadHistory(userId);
 
     const messages: ChatCompletionMessageParam[] = [
-      { role: "system", content: systemPrompt() },
+      { role: "system", content: systemPrompt(priorActions) },
       ...history.map(
         (entry): ChatCompletionMessageParam => ({
           role: entry.role,
@@ -93,33 +164,195 @@ export class AgentService {
     ];
 
     const actions: AgentAction[] = [];
+    const stepCounts = new Map<string, number>();
 
     let response: string;
     try {
-      response = await this.runLoop(userId, messages, actions);
+      response = await this.runLoop(
+        userId,
+        run.id,
+        run.requestHash,
+        messages,
+        actions,
+        stepCounts
+      );
     } catch (error) {
-      response = this.formatError(error, userId);
+      if (error instanceof IntegrationNotConnectedError) {
+        response = error.message;
+      } else {
+        let durableRows: StoredToolExecution[] = [];
+        try {
+          durableRows = await this.executionStore.getExecutionsForRun(
+            userId,
+            run.id
+          );
+        } catch {
+          durableRows = [];
+        }
+
+        const mergedActions = this.mergeActions(durableRows, actions);
+        const ambiguousActions = mergedActions.filter(
+          (a) => a.status === "ambiguous"
+        );
+        const succeededActions = mergedActions.filter(
+          (a) => a.status === "success"
+        );
+
+        if (
+          error instanceof AmbiguousExecutionStopError ||
+          ambiguousActions.length > 0
+        ) {
+          const ambiguousResponse = buildAmbiguousOutcomeMessage(mergedActions);
+          try {
+            await this.executionStore.markRunAmbiguous({
+              runId: run.id,
+              userId,
+              userMessage: message,
+              assistantResponse: ambiguousResponse,
+              errorCode: "AMBIGUOUS_EXECUTION",
+              skipUserChatInsert: resumedFromPartial,
+            });
+          } catch (persistErr) {
+            logger.error("Failed to persist ambiguous run state", {
+              userId,
+              runId: run.id,
+              error:
+                persistErr instanceof Error ? persistErr.message : "Unknown error",
+            });
+          }
+
+          logger.warn("Agent stopped with ambiguous outcome (fail-closed)", {
+            userId,
+            runId: run.id,
+            ambiguousCount: ambiguousActions.length,
+            succeededCount: succeededActions.length,
+          });
+
+          return {
+            response: ambiguousResponse,
+            actions: mergedActions,
+            ambiguous: true,
+            ...(succeededActions.length > 0 ? { partialSuccess: true } : {}),
+            ...(resumedFromPartial ? { deduplicated: true } : {}),
+            runId: run.id,
+          };
+        }
+
+        const errorCode =
+          error instanceof AppError ? error.code : "AI_SERVICE_ERROR";
+
+        if (succeededActions.length > 0) {
+          const partialResponse = buildPartialSuccessMessage(succeededActions);
+          await this.executionStore.markPartialSuccess({
+            runId: run.id,
+            userId,
+            userMessage: message,
+            partialResponse,
+            errorCode,
+            skipUserChatInsert: resumedFromPartial,
+          });
+
+          logger.warn("Agent returned partial success after LLM failure", {
+            userId,
+            runId: run.id,
+            errorCode,
+            completedActionCount: succeededActions.length,
+          });
+
+          return {
+            response: partialResponse,
+            actions: mergedActions,
+            partialSuccess: true,
+            ...(resumedFromPartial ? { deduplicated: true } : {}),
+            runId: run.id,
+          };
+        }
+
+        await this.executionStore.markRunFailed({
+          runId: run.id,
+          userId,
+          errorCode,
+        });
+
+        if (error instanceof AppError) {
+          logger.warn("Agent request failed with application error", {
+            userId,
+            runId: run.id,
+            code: error.code,
+            statusCode: error.statusCode,
+          });
+          throw error;
+        }
+
+        logger.error("Agent request failed", {
+          userId,
+          runId: run.id,
+          error: error instanceof Error ? error.message : "Unknown error",
+        });
+        throw new AppError(
+          "AI service is temporarily unavailable. Please try again.",
+          503,
+          "AI_SERVICE_ERROR"
+        );
+      }
     }
 
-    await this.persist(userId, "assistant", response);
+    const durableRows = await this.executionStore.getExecutionsForRun(
+      userId,
+      run.id
+    );
+    const finalActions = this.mergeActions(durableRows, actions);
+
+    await this.executionStore.completeRun({
+      runId: run.id,
+      userId,
+      userMessage: message,
+      assistantResponse: response,
+      skipUserChatInsert: resumedFromPartial,
+    });
 
     logger.info("Agent request completed", {
       userId,
-      actionCount: actions.length,
+      runId: run.id,
+      actionCount: finalActions.length,
     });
 
-    return { response, actions };
+    return {
+      response,
+      actions: finalActions,
+      ...(resumedFromPartial ? { deduplicated: true } : {}),
+      runId: run.id,
+    };
   }
 
-  /**
-   * The agentic loop: ask the model, run any tools it requests, feed the
-   * results back, and repeat until the model produces a final text answer
-   * or the iteration budget is exhausted.
-   */
+  private mergeActions(
+    durableRows: StoredToolExecution[],
+    turnActions: AgentAction[]
+  ): AgentAction[] {
+    const succeededOrAmbiguous = durableRows.filter(
+      (r) => r.status === "succeeded" || r.status === "ambiguous"
+    );
+    if (succeededOrAmbiguous.length === 0) {
+      return turnActions;
+    }
+    if (turnActions.length === 0) {
+      return succeededOrAmbiguous.map((row) => mapRowToAction(row, true));
+    }
+    const seen = new Set(turnActions.map((a) => `${a.tool}:${a.summary}`));
+    const missingPrior = succeededOrAmbiguous
+      .map((row) => mapRowToAction(row, true))
+      .filter((a) => !seen.has(`${a.tool}:${a.summary}`));
+
+    return [...missingPrior, ...turnActions];
+  }
+
   private async runLoop(
     userId: string,
+    runId: string,
+    requestHash: string,
     messages: ChatCompletionMessageParam[],
-    actions: AgentAction[]
+    actions: AgentAction[],
+    stepCounts: Map<string, number>
   ): Promise<string> {
     const groq = getGroqClient();
 
@@ -146,18 +379,25 @@ export class AgentService {
         );
       }
 
-      // Record the assistant's tool-call turn before appending tool results.
       messages.push({
         role: "assistant",
         content: choice.content ?? "",
         tool_calls: toolCalls,
       });
 
-      // Execute the requested tools in parallel — they are independent
-      // within a single model turn.
       const results = await Promise.all(
-        toolCalls.map((call) => this.executeToolCall(userId, call, actions))
+        toolCalls.map((call) =>
+          this.executeToolCall(userId, runId, requestHash, call, actions, stepCounts)
+        )
       );
+
+      // Fail closed immediately without giving the LLM another iteration to
+      // repeat or guess around an ambiguous external execution.
+      if (results.some((r) => r.ambiguous)) {
+        throw new AmbiguousExecutionStopError(
+          "Halted agent loop after ambiguous tool outcome."
+        );
+      }
 
       for (const result of results) {
         messages.push({
@@ -168,8 +408,6 @@ export class AgentService {
       }
     }
 
-    // Iteration budget exhausted — ask the model for a final summary with
-    // no further tool calls so the user still gets a coherent reply.
     const finalCompletion = await groq.chat.completions.create({
       model: MODEL,
       messages,
@@ -184,14 +422,17 @@ export class AgentService {
 
   private async executeToolCall(
     userId: string,
+    runId: string,
+    requestHash: string,
     call: { id: string; function: { name: string; arguments: string } },
-    actions: AgentAction[]
-  ): Promise<{ toolCallId: string; content: string }> {
+    actions: AgentAction[],
+    stepCounts: Map<string, number>
+  ): Promise<{ toolCallId: string; content: string; ambiguous?: boolean }> {
     const toolName = call.function.name;
     const tool = this.toolMap.get(toolName);
 
     if (!tool) {
-      logger.warn("Agent requested unknown tool", { userId, toolName });
+      logger.warn("Agent requested unknown tool", { userId, runId, toolName });
       return {
         toolCallId: call.id,
         content: JSON.stringify({
@@ -214,47 +455,297 @@ export class AgentService {
       };
     }
 
-    try {
-      logger.info("Agent executing tool", { userId, toolName });
+    const actionHash = computeActionHash(toolName, args);
+    const occurrence = stepCounts.get(actionHash) ?? 0;
+    stepCounts.set(actionHash, occurrence + 1);
+    const stepKey = `${toolName}:${actionHash}:${occurrence}`;
+    const isSideEffect = Boolean(tool.sideEffect);
 
-      // userId is injected from the authenticated request — never from the
-      // model's arguments — so tools can only ever act on the caller's data.
-      const result = await tool.execute(userId, args);
+    const claim = await this.executionStore.claimToolExecution({
+      runId,
+      userId,
+      requestHash,
+      stepKey,
+      toolName,
+      category: tool.category,
+      actionHash,
+      isSideEffect,
+    });
 
-      actions.push({
-        tool: toolName,
-        category: result.category,
-        summary: result.summary,
-        status: result.status,
-        ...(result.detail ? { detail: result.detail } : {}),
+    if (claim.kind === "reused") {
+      logger.info("Reusing previously succeeded agent action", {
+        userId,
+        runId,
+        toolName,
       });
-
+      actions.push(claim.action);
       return {
         toolCallId: call.id,
-        content: JSON.stringify({ status: result.status, ...result.data }),
+        content: JSON.stringify({
+          status: "success",
+          deduplicated: true,
+          ...claim.data,
+        }),
       };
-    } catch (error) {
-      const message = this.toolErrorMessage(error);
+    }
 
-      logger.warn("Agent tool execution failed", {
+    if (claim.kind === "ambiguous_blocked") {
+      logger.warn("Blocked execution on ambiguous/in-flight prior step", {
         userId,
+        runId,
         toolName,
-        error: message,
+      });
+      actions.push({
+        tool: toolName,
+        category: tool.category,
+        summary: claim.message,
+        status: "ambiguous",
+        detail: { ambiguous: true, reconciliation: claim.reconciliation },
+      });
+      return {
+        toolCallId: call.id,
+        ambiguous: true,
+        content: JSON.stringify({
+          status: "ambiguous",
+          error: claim.message,
+        }),
+      };
+    }
+
+    if (claim.kind === "concurrent_conflict") {
+      logger.warn("Blocked concurrent duplicate agent tool execution", {
+        userId,
+        runId,
+        toolName,
+      });
+      actions.push({
+        tool: toolName,
+        category: tool.category,
+        summary: claim.message,
+        status: "error",
+      });
+      return {
+        toolCallId: call.id,
+        content: JSON.stringify({
+          status: "error",
+          error: claim.message,
+        }),
+      };
+    }
+
+    const { executionId } = claim;
+
+    // Step 1: Isolate external provider execution errors from ledger persistence
+    let result: ToolExecutionResult;
+    try {
+      logger.info("Agent executing tool", { userId, runId, toolName });
+      // userId comes strictly from authenticated request — never model arguments.
+      result = await tool.execute(userId, args);
+    } catch (execError) {
+      if (this.isDefinitePreExecutionFailure(execError, isSideEffect)) {
+        const message = this.toolErrorMessage(execError);
+        await this.markToolFailedSafely(executionId, message, message);
+        logger.warn("Agent tool failed before external side effect", {
+          userId,
+          runId,
+          toolName,
+          error: message,
+        });
+        actions.push({
+          tool: toolName,
+          category: tool.category,
+          summary: message,
+          status: "error",
+        });
+        return {
+          toolCallId: call.id,
+          content: JSON.stringify({ status: "error", error: message }),
+        };
+      }
+
+      // Timeout, network loss, 5xx, or unknown provider error on side-effecting tool:
+      // treat as AMBIGUOUS and fail closed — NEVER mark failed / reclaimable!
+      const reconciliation = reconciliationGuidanceForTool(toolName);
+      const causeLabel = this.safeCauseLabel(execError);
+      const message = `Action "${toolName}" could not be confirmed (${causeLabel}) and was not automatically retried. ${reconciliation}`;
+
+      await this.markToolAmbiguousSafely(executionId, message, message, {
+        ambiguous: true,
+        reconciliation,
+      });
+
+      logger.error("Agent side-effect tool ended with ambiguous outcome", {
+        userId,
+        runId,
+        toolName,
+        causeLabel,
       });
 
       actions.push({
         tool: toolName,
         category: tool.category,
         summary: message,
-        status: "error",
+        status: "ambiguous",
+        detail: { ambiguous: true, reconciliation },
       });
 
-      // Feed the failure back to the model so it can recover or explain.
       return {
         toolCallId: call.id,
-        content: JSON.stringify({ status: "error", error: message }),
+        ambiguous: true,
+        content: JSON.stringify({ status: "ambiguous", error: message }),
       };
     }
+
+    // Step 2: Persist provider-confirmed result separately from tool.execute() catch.
+    if (result.status === "success") {
+      try {
+        await this.executionStore.markToolSucceeded({
+          executionId,
+          summary: result.summary,
+          resultData: result.data,
+          ...(result.detail ? { detail: result.detail } : {}),
+        });
+      } catch (ledgerError) {
+        // Provider confirmed success, but Postgres ledger persistence failed.
+        // NEVER overwrite as `failed` — preserve in_progress / ambiguous so retries fail closed!
+        const reconciliation = reconciliationGuidanceForTool(toolName);
+        const message = `The provider accepted "${toolName}", but recording the confirmation failed; automatic retry is blocked to prevent duplicate execution. ${reconciliation}`;
+
+        logger.error(
+          "Provider confirmed success but markToolSucceeded failed; preserving ambiguous state",
+          {
+            userId,
+            runId,
+            toolName,
+            executionId,
+            error:
+              ledgerError instanceof Error
+                ? ledgerError.message
+                : "Unknown ledger error",
+          }
+        );
+
+        await this.markToolAmbiguousSafely(executionId, message, message, {
+          ambiguous: true,
+          ledgerPersistenceFailed: true,
+          reconciliation,
+        });
+
+        actions.push({
+          tool: toolName,
+          category: tool.category,
+          summary: message,
+          status: "ambiguous",
+          detail: {
+            ...(result.detail ?? {}),
+            ambiguous: true,
+            ledgerPersistenceFailed: true,
+            reconciliation,
+          },
+        });
+
+        return {
+          toolCallId: call.id,
+          ambiguous: true,
+          content: JSON.stringify({ status: "ambiguous", error: message }),
+        };
+      }
+    } else {
+      await this.markToolFailedSafely(
+        executionId,
+        result.summary,
+        result.summary
+      );
+    }
+
+    actions.push({
+      tool: toolName,
+      category: result.category,
+      summary: result.summary,
+      status: result.status,
+      ...(result.detail ? { detail: result.detail } : {}),
+    });
+
+    return {
+      toolCallId: call.id,
+      content: JSON.stringify({ status: result.status, ...result.data }),
+    };
+  }
+
+  private async markToolFailedSafely(
+    executionId: string,
+    summary: string,
+    errorMessage: string
+  ): Promise<void> {
+    try {
+      await this.executionStore.markToolFailed({
+        executionId,
+        summary,
+        errorMessage,
+      });
+    } catch (error) {
+      logger.warn("Could not mark tool failed in ledger", {
+        executionId,
+        error: error instanceof Error ? error.message : "Unknown error",
+      });
+    }
+  }
+
+  private async markToolAmbiguousSafely(
+    executionId: string,
+    summary: string,
+    errorMessage: string,
+    detail?: Record<string, unknown>
+  ): Promise<void> {
+    try {
+      await this.executionStore.markToolAmbiguous({
+        executionId,
+        summary,
+        errorMessage,
+        ...(detail ? { detail } : {}),
+      });
+    } catch (error) {
+      // Failing closed relies on the prior `in_progress` row remaining locked if
+      // the DB itself is unreachable during error recording.
+      logger.warn("Could not transition ledger row to ambiguous; row remains in_progress", {
+        executionId,
+        error: error instanceof Error ? error.message : "Unknown error",
+      });
+    }
+  }
+
+  private isDefinitePreExecutionFailure(
+    error: unknown,
+    isSideEffect: boolean
+  ): boolean {
+    if (!isSideEffect) {
+      return true;
+    }
+    if (error instanceof ToolArgumentError) {
+      return true;
+    }
+    if (error instanceof IntegrationNotConnectedError) {
+      return true;
+    }
+    if (
+      error instanceof AppError &&
+      error.statusCode >= 400 &&
+      error.statusCode < 500
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  private safeCauseLabel(error: unknown): string {
+    const msg = error instanceof Error ? error.message.toLowerCase() : "";
+    if (msg.includes("timeout") || msg.includes("timed out") || msg.includes("etimedout")) {
+      return "request timed out";
+    }
+    if (msg.includes("econnreset") || msg.includes("econnrefused") || msg.includes("network")) {
+      return "connection interrupted";
+    }
+    return "upstream error";
   }
 
   private parseArguments(raw: string): Record<string, unknown> {
@@ -268,11 +759,6 @@ export class AgentService {
     return parsed as Record<string, unknown>;
   }
 
-  /**
-   * Maps a tool failure to a safe, user-facing message. Argument and
-   * integration errors are actionable; everything else is generic so we
-   * never leak internal details.
-   */
   private toolErrorMessage(error: unknown): string {
     if (error instanceof ToolArgumentError) {
       return error.message;
@@ -284,47 +770,5 @@ export class AgentService {
       return error.message;
     }
     return "That action could not be completed. Please try again.";
-  }
-
-  private formatError(error: unknown, userId: string): string {
-    if (error instanceof IntegrationNotConnectedError) {
-      return error.message;
-    }
-
-    logger.error("Agent request failed", {
-      userId,
-      error: error instanceof Error ? error.message : "Unknown error",
-    });
-
-    return "Something went wrong while processing your request. Please try again.";
-  }
-
-  private async loadHistory(userId: string): Promise<AgentMessage[]> {
-    const rows = await db
-      .select({
-        role: aiChatsTable.role,
-        message: aiChatsTable.message,
-      })
-      .from(aiChatsTable)
-      .where(eq(aiChatsTable.userId, userId))
-      .orderBy(desc(aiChatsTable.createdAt))
-      .limit(HISTORY_LIMIT);
-
-    // Rows are newest-first; replay oldest-first for the model context.
-    return rows
-      .reverse()
-      .filter((row) => row.role === "user" || row.role === "assistant")
-      .map((row) => ({
-        role: row.role === "assistant" ? "assistant" : "user",
-        content: row.message,
-      }));
-  }
-
-  private async persist(
-    userId: string,
-    role: "user" | "assistant",
-    message: string
-  ): Promise<void> {
-    await db.insert(aiChatsTable).values({ userId, role, message });
   }
 }

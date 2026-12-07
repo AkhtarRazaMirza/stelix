@@ -5,10 +5,14 @@ import { useRouter } from "next/navigation";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/ui/page-header";
+import { Card } from "@/components/ui/card";
 import { IntegrationCard } from "@/components/settings/integration-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LoadingState } from "@/components/ui/loading-state";
+import { ErrorState } from "@/components/ui/error-state";
+import { StatusBanner } from "@/components/ui/status-banner";
 import {
   Dialog,
   DialogContent,
@@ -38,7 +42,7 @@ import {
   updatePreferences,
 } from "@/lib/api/productivity";
 import type { UserPreferences } from "@/types/productivity";
-import { Download, Trash2 } from "lucide-react";
+import { Download, LogOut, ShieldAlert, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 type User = {
@@ -52,6 +56,7 @@ type Integration = {
   id: string | null;
   provider: string;
   connected: boolean;
+  reconnectRequired?: boolean;
 };
 
 const PROVIDER_LABELS: Record<string, string> = {
@@ -70,6 +75,7 @@ export default function SettingsPage() {
   const [integrations, setIntegrations] = useState<Integration[]>([]);
   const [prefs, setPrefs] = useState<UserPreferences | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [savingPrefs, setSavingPrefs] = useState(false);
 
@@ -87,26 +93,33 @@ export default function SettingsPage() {
     setIntegrations(integrationData.integrations);
   }, []);
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const [userData, prefRes] = await Promise.all([
-          getCurrentUser(),
-          getPreferences(),
-          loadIntegrations(),
-        ]);
+  const loadAll = useCallback(async (withSpinner = false) => {
+    try {
+      setLoadError(null);
+      if (withSpinner) setLoading(true);
+      const [userData, prefRes] = await Promise.all([
+        getCurrentUser(),
+        getPreferences(),
+        loadIntegrations(),
+      ]);
 
-        setUser(userData.user);
-        setPrefs(prefRes.preferences);
-      } catch (error) {
-        console.error(error);
-      } finally {
-        setLoading(false);
-      }
+      setUser(userData.user);
+      setPrefs(prefRes.preferences);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : "Failed to load settings."
+      );
+    } finally {
+      setLoading(false);
     }
-
-    void load();
   }, [loadIntegrations]);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      void loadAll(false);
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [loadAll]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -129,8 +142,8 @@ export default function SettingsPage() {
     try {
       await logout();
       router.push("/login");
-    } catch (error) {
-      console.error(error);
+    } catch {
+      toast.error("Logout failed");
     }
   }
 
@@ -139,8 +152,7 @@ export default function SettingsPage() {
     try {
       const { url } = await connectIntegration(provider);
       window.location.href = url;
-    } catch (error) {
-      console.error("Failed to connect:", error);
+    } catch {
       setBanner({
         type: "error",
         message: "Failed to start the connection. Please try again.",
@@ -155,8 +167,9 @@ export default function SettingsPage() {
       try {
         await disconnectIntegration(id);
         await loadIntegrations();
-      } catch (error) {
-        console.error("Failed to disconnect:", error);
+        toast.success(`${providerLabel(provider)} disconnected`);
+      } catch {
+        toast.error("Failed to disconnect integration");
       } finally {
         setActionLoading(null);
       }
@@ -167,12 +180,17 @@ export default function SettingsPage() {
   async function handleSavePreferences(e: React.FormEvent) {
     e.preventDefault();
     if (!prefs) return;
+    if (!prefs.weatherCity.trim() || !prefs.timezone.trim()) {
+      toast.error("Weather city and timezone are required");
+      return;
+    }
+
     setSavingPrefs(true);
     try {
       const res = await updatePreferences({
         currency: prefs.currency,
-        timezone: prefs.timezone,
-        weatherCity: prefs.weatherCity,
+        timezone: prefs.timezone.trim(),
+        weatherCity: prefs.weatherCity.trim(),
         tempUnit: prefs.tempUnit,
         pomodoroWorkMin: prefs.pomodoroWorkMin,
         pomodoroBreakMin: prefs.pomodoroBreakMin,
@@ -219,67 +237,95 @@ export default function SettingsPage() {
   if (loading) {
     return (
       <AppShell>
-        <div className="p-6">Loading settings...</div>
+        <div className="mx-auto max-w-5xl space-y-6">
+          <PageHeader
+            title="Settings"
+            description="Manage your profile, workspace preferences, Google integrations, and data portability."
+          />
+          <LoadingState variant="form" label="Loading settings..." />
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <AppShell>
+        <div className="mx-auto max-w-5xl space-y-6">
+          <PageHeader
+            title="Settings"
+            description="Manage your profile, workspace preferences, Google integrations, and data portability."
+          />
+          <ErrorState
+            title="Unable to load settings"
+            description={loadError}
+            onRetry={() => void loadAll(true)}
+          />
+        </div>
       </AppShell>
     );
   }
 
   return (
     <AppShell>
-      <div className="space-y-8">
+      <div className="mx-auto max-w-5xl space-y-6">
         <PageHeader
           title="Settings"
           description="Manage your profile, workspace preferences, Google integrations, and data portability."
         />
 
         {banner && (
-          <div
-            className={`rounded-lg border px-4 py-3 text-sm ${
-              banner.type === "success"
-                ? "border-green-500/20 bg-green-500/10 text-green-400"
-                : "border-red-500/20 bg-red-500/10 text-red-400"
-            }`}
-          >
-            {banner.message}
-          </div>
+          <StatusBanner tone={banner.type}>{banner.message}</StatusBanner>
         )}
 
         {/* Profile */}
-        <div className="rounded-xl border border-white/10 bg-[#111111] p-6">
-          <h3 className="mb-6 text-lg font-semibold">Profile Information</h3>
+        <Card>
+          <h3 className="mb-5 text-base font-semibold text-foreground">
+            Profile Information
+          </h3>
 
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="min-w-0">
-              <p className="text-sm text-muted-foreground">Full Name</p>
-              <p className="mt-1 truncate">{user?.full_name}</p>
+              <p className="text-xs font-medium text-muted-foreground">
+                Full Name
+              </p>
+              <p className="mt-1 truncate text-sm font-medium text-foreground">
+                {user?.full_name}
+              </p>
             </div>
 
             <div className="min-w-0">
-              <p className="text-sm text-muted-foreground">Email Address</p>
-              <p className="mt-1 break-all">{user?.email}</p>
+              <p className="text-xs font-medium text-muted-foreground">
+                Email Address
+              </p>
+              <p className="mt-1 break-all text-sm font-medium text-foreground">
+                {user?.email}
+              </p>
             </div>
 
             <div className="min-w-0">
-              <p className="text-sm text-muted-foreground">Account Created</p>
-              <p className="mt-1">
+              <p className="text-xs font-medium text-muted-foreground">
+                Account Created
+              </p>
+              <p className="mt-1 text-sm font-medium text-foreground">
                 {user?.created_at
                   ? new Date(user.created_at).toLocaleDateString()
-                  : "-"}
+                  : "—"}
               </p>
             </div>
           </div>
-        </div>
+        </Card>
 
         {/* Workspace Preferences */}
         {prefs && (
-          <div className="rounded-xl border border-border bg-card p-6">
-            <h3 className="mb-6 text-lg font-semibold">
+          <Card>
+            <h3 className="mb-5 text-base font-semibold text-foreground">
               Workspace Preferences
             </h3>
 
-            <form onSubmit={handleSavePreferences} className="space-y-4">
+            <form onSubmit={handleSavePreferences} className="space-y-5">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="space-y-1.5 min-w-0">
+                <div className="min-w-0 space-y-1.5">
                   <Label htmlFor="pref-currency">Currency</Label>
                   <Select
                     value={prefs.currency}
@@ -297,7 +343,7 @@ export default function SettingsPage() {
                     <SelectTrigger
                       id="pref-currency"
                       aria-label="Currency"
-                      className="w-full border-border bg-background/80 text-foreground"
+                      className="w-full"
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -311,7 +357,7 @@ export default function SettingsPage() {
                   </Select>
                 </div>
 
-                <div className="space-y-1.5 min-w-0">
+                <div className="min-w-0 space-y-1.5">
                   <Label htmlFor="pref-temp-unit">Temperature Unit</Label>
                   <Select
                     value={prefs.tempUnit}
@@ -324,7 +370,7 @@ export default function SettingsPage() {
                     <SelectTrigger
                       id="pref-temp-unit"
                       aria-label="Temperature Unit"
-                      className="w-full border-border bg-background/80 text-foreground"
+                      className="w-full"
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -345,7 +391,6 @@ export default function SettingsPage() {
                         p ? { ...p, weatherCity: e.target.value } : p
                       )
                     }
-                    className="border-white/10 bg-black text-white"
                   />
                 </div>
 
@@ -359,7 +404,6 @@ export default function SettingsPage() {
                         p ? { ...p, timezone: e.target.value } : p
                       )
                     }
-                    className="border-white/10 bg-black text-white"
                   />
                 </div>
               </div>
@@ -368,14 +412,16 @@ export default function SettingsPage() {
                 {savingPrefs ? "Saving..." : "Save Preferences"}
               </Button>
             </form>
-          </div>
+          </Card>
         )}
 
         {/* Integrations */}
-        <div className="rounded-xl border border-border bg-card p-6">
-          <h3 className="mb-6 text-lg font-semibold">Connected Services</h3>
+        <Card>
+          <h3 className="mb-5 text-base font-semibold text-foreground">
+            Connected Services
+          </h3>
 
-          <div className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
             {integrations.map((integration) => (
               <IntegrationCard
                 key={integration.provider}
@@ -387,6 +433,7 @@ export default function SettingsPage() {
                     : "Manage your meetings and schedule"
                 }
                 connected={integration.connected}
+                reconnectRequired={Boolean(integration.reconnectRequired)}
                 loading={actionLoading === integration.provider}
                 onConnect={() =>
                   handleConnect(integration.id || "", integration.provider)
@@ -399,89 +446,99 @@ export default function SettingsPage() {
               />
             ))}
           </div>
-        </div>
+        </Card>
 
         {/* Data Export */}
-        <div className="rounded-xl border border-border bg-card p-6">
-          <h3 className="mb-2 text-lg font-semibold">
-            Data Export & Portability
+        <Card>
+          <h3 className="mb-1.5 text-base font-semibold text-foreground">
+            Data Export &amp; Portability
           </h3>
-          <p className="mb-4 text-sm text-zinc-400">
+          <p className="mb-4 text-sm text-muted-foreground">
             Download your complete Stelix workspace archive in JSON or export
             individual ledgers in CSV format.
           </p>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2.5">
             <Button
               variant="outline"
               onClick={() =>
                 handleExport("account", "stelix-workspace-export.json")
               }
             >
-              <Download className="mr-1.5 h-4 w-4" />
+              <Download className="h-4 w-4" aria-hidden="true" />
               Export Full JSON Archive
             </Button>
             <Button
               variant="outline"
               onClick={() => handleExport("bookmarks", "stelix-bookmarks.csv")}
             >
-              <Download className="mr-1.5 h-4 w-4" />
+              <Download className="h-4 w-4" aria-hidden="true" />
               Bookmarks CSV
             </Button>
             <Button
               variant="outline"
               onClick={() => handleExport("expenses", "stelix-expenses.csv")}
             >
-              <Download className="mr-1.5 h-4 w-4" />
+              <Download className="h-4 w-4" aria-hidden="true" />
               Expenses CSV
             </Button>
           </div>
-        </div>
+        </Card>
 
-        {/* Account */}
-        <div className="rounded-xl border border-border bg-card p-6">
-          <h3 className="mb-6 text-lg font-semibold">Account</h3>
+        {/* Account & Security */}
+        <Card className="border-red-500/20">
+          <div className="mb-4 flex items-center gap-2">
+            <ShieldAlert className="h-4 w-4 text-red-300" aria-hidden="true" />
+            <h3 className="text-base font-semibold text-foreground">
+              Account &amp; Session
+            </h3>
+          </div>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Sign out of your active session or permanently erase your workspace data.
+          </p>
 
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              onClick={handleLogout}
-              className="rounded-lg border border-white/15 px-4 py-2 text-sm transition hover:bg-white/5"
-            >
+            <Button type="button" variant="outline" onClick={handleLogout}>
+              <LogOut className="h-4 w-4" aria-hidden="true" />
               Logout
-            </button>
+            </Button>
 
             <Button
+              type="button"
               variant="destructive"
               onClick={() => {
                 setDeleteConfirmText("");
                 setDeleteModalOpen(true);
               }}
             >
-              <Trash2 className="mr-1.5 h-4 w-4" />
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
               Delete Account Permanently
             </Button>
           </div>
-        </div>
+        </Card>
       </div>
 
       <Dialog open={deleteModalOpen} onOpenChange={setDeleteModalOpen}>
-        <DialogContent className="border-white/10 bg-[#111111] text-white sm:max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-red-400">
+            <DialogTitle className="text-red-300">
               Delete Stelix Account
             </DialogTitle>
-            <DialogDescription className="text-zinc-400">
+            <DialogDescription>
               This permanently removes your profile, tasks, focus sessions,
               bookmarks, expenses, budgets, habits, notes, and integrations. Type{" "}
-              <strong className="text-white">DELETE</strong> to confirm.
+              <strong className="text-foreground">DELETE</strong> to confirm.
             </DialogDescription>
           </DialogHeader>
 
-          <Input
-            value={deleteConfirmText}
-            onChange={(e) => setDeleteConfirmText(e.target.value)}
-            placeholder="Type DELETE"
-            className="border-white/10 bg-black text-white"
-          />
+          <div className="space-y-1.5">
+            <Label htmlFor="delete-confirm">Confirmation</Label>
+            <Input
+              id="delete-confirm"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="Type DELETE"
+            />
+          </div>
 
           <DialogFooter>
             <Button

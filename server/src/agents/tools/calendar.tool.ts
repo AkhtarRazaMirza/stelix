@@ -23,6 +23,7 @@ export function createCalendarTools(
   const createEvent: ToolDefinition = {
     name: "create_calendar_event",
     category: "calendar",
+    sideEffect: true,
     schema: {
       type: "function",
       function: {
@@ -127,6 +128,7 @@ export function createCalendarTools(
   const updateEvent: ToolDefinition = {
     name: "update_calendar_event",
     category: "calendar",
+    sideEffect: true,
     schema: {
       type: "function",
       function: {
@@ -263,6 +265,7 @@ export function createCalendarTools(
   const deleteEvent: ToolDefinition = {
     name: "delete_calendar_event",
     category: "calendar",
+    sideEffect: true,
     schema: {
       type: "function",
       function: {

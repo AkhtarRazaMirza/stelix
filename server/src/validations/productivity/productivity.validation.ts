@@ -241,11 +241,37 @@ export const createNoteSchema = z.object({
 
 export const updateNoteSchema = createNoteSchema.partial();
 
-export const dashboardQuerySchema = z.object({
-  range: z.enum(["today", "7d", "30d", "90d", "custom"]).default("30d"),
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-});
+function isValidIsoCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [yStr, mStr, dStr] = value.split("-");
+  const y = Number(yStr);
+  const m = Number(mStr);
+  const d = Number(dStr);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+const isoCalendarDateSchema = z
+  .string()
+  .refine(isValidIsoCalendarDate, "Date must be a valid YYYY-MM-DD calendar date");
+
+export const dashboardQuerySchema = z
+  .object({
+    range: z.enum(["today", "7d", "30d", "90d", "custom"]).default("30d"),
+    from: isoCalendarDateSchema.optional(),
+    to: isoCalendarDateSchema.optional(),
+  })
+  .refine(
+    (data) => data.range !== "custom" || (Boolean(data.from) && Boolean(data.to)),
+    {
+      message: "Custom range requires both 'from' and 'to' dates",
+      path: ["from"],
+    }
+  );
 
 // ---- Pure Domain Helpers ----
 

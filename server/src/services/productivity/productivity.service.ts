@@ -242,22 +242,10 @@ export class ProductivityService {
       (s) => new Date(s.completedAt).getTime() >= weekAgoMs
     );
 
-    // Compute authoritative remaining seconds from persisted timestamps
-    let remainingSeconds = state.durationSeconds;
-    if (state.status === "running" && state.targetEndAt) {
-      remainingSeconds = Math.max(
-        0,
-        Math.ceil((new Date(state.targetEndAt).getTime() - Date.now()) / 1000)
-      );
-    } else if (
-      state.status === "paused" &&
-      state.remainingSecondsOnPause !== null
-    ) {
-      remainingSeconds = Math.max(0, state.remainingSecondsOnPause);
-    }
+    const hydratedState = this.withRemainingSeconds(state, prefs);
 
     return {
-      state: { ...state, remainingSeconds },
+      state: hydratedState,
       preferences: prefs,
       stats: {
         todaySessions: todaySessions.length,
@@ -271,6 +259,96 @@ export class ProductivityService {
         totalSessions: workSessions.length,
       },
       sessions,
+    };
+  }
+
+  private modeDurationSeconds(
+    mode: "work" | "short_break" | "long_break",
+    prefs: {
+      pomodoroWorkMin: number;
+      pomodoroBreakMin: number;
+      pomodoroLongBreakMin: number;
+    }
+  ): number {
+    const rawMin =
+      mode === "work"
+        ? prefs.pomodoroWorkMin
+        : mode === "short_break"
+          ? prefs.pomodoroBreakMin
+          : prefs.pomodoroLongBreakMin;
+    const fallbackMin = mode === "work" ? 25 : mode === "short_break" ? 5 : 15;
+    const safeMin =
+      Number.isFinite(rawMin) && rawMin > 0 ? Math.floor(rawMin) : fallbackMin;
+    return safeMin * 60;
+  }
+
+  private computeRemainingSeconds(
+    state: {
+      mode: "work" | "short_break" | "long_break";
+      status: "idle" | "running" | "paused";
+      durationSeconds: number;
+      targetEndAt: Date | string | null;
+      remainingSecondsOnPause: number | null;
+    },
+    prefs: {
+      pomodoroWorkMin: number;
+      pomodoroBreakMin: number;
+      pomodoroLongBreakMin: number;
+    },
+    nowMs = Date.now()
+  ): number {
+    const safeDuration =
+      Number.isFinite(state.durationSeconds) && state.durationSeconds > 0
+        ? Math.floor(state.durationSeconds)
+        : this.modeDurationSeconds(state.mode, prefs);
+
+    if (state.status === "running" && state.targetEndAt) {
+      const targetMs = new Date(state.targetEndAt).getTime();
+      if (Number.isFinite(targetMs)) {
+        return Math.max(0, Math.ceil((targetMs - nowMs) / 1000));
+      }
+      return safeDuration;
+    }
+
+    if (
+      state.status === "paused" &&
+      state.remainingSecondsOnPause !== null &&
+      Number.isFinite(state.remainingSecondsOnPause)
+    ) {
+      return Math.max(0, Math.floor(state.remainingSecondsOnPause));
+    }
+
+    return safeDuration;
+  }
+
+  private withRemainingSeconds<
+    T extends {
+      mode: "work" | "short_break" | "long_break";
+      status: "idle" | "running" | "paused";
+      durationSeconds: number;
+      targetEndAt: Date | string | null;
+      remainingSecondsOnPause: number | null;
+    },
+  >(
+    state: T,
+    prefs: {
+      pomodoroWorkMin: number;
+      pomodoroBreakMin: number;
+      pomodoroLongBreakMin: number;
+    }
+  ): T & { remainingSeconds: number } {
+    const safeDuration =
+      Number.isFinite(state.durationSeconds) && state.durationSeconds > 0
+        ? Math.floor(state.durationSeconds)
+        : this.modeDurationSeconds(state.mode, prefs);
+    const remainingSeconds = this.computeRemainingSeconds(
+      { ...state, durationSeconds: safeDuration },
+      prefs
+    );
+    return {
+      ...state,
+      durationSeconds: safeDuration,
+      remainingSeconds,
     };
   }
 
@@ -299,18 +377,17 @@ export class ProductivityService {
       this.repo.getOrCreatePomodoroState(userId),
     ]);
 
-    const modeDuration = (m: "work" | "short_break" | "long_break") => {
-      if (m === "work") return prefs.pomodoroWorkMin * 60;
-      if (m === "short_break") return prefs.pomodoroBreakMin * 60;
-      return prefs.pomodoroLongBreakMin * 60;
-    };
-
     const nextMode = input.mode ?? current.mode;
-    const baseDuration = input.durationSeconds ?? modeDuration(nextMode);
+    const rawBase =
+      input.durationSeconds ?? this.modeDurationSeconds(nextMode, prefs);
+    const baseDuration =
+      Number.isFinite(rawBase) && rawBase > 0
+        ? Math.floor(rawBase)
+        : this.modeDurationSeconds(nextMode, prefs);
     const now = new Date();
 
     if (input.action === "start") {
-      return this.repo.updatePomodoroState(userId, {
+      const updated = await this.repo.updatePomodoroState(userId, {
         mode: nextMode,
         status: "running",
         durationSeconds: baseDuration,
@@ -320,54 +397,57 @@ export class ProductivityService {
         ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
         ...(input.label !== undefined ? { label: input.label } : {}),
       });
+      return this.withRemainingSeconds(updated, prefs);
     }
 
     if (input.action === "pause") {
-      const remaining =
-        current.status === "running" && current.targetEndAt
-          ? Math.max(
-              0,
-              Math.ceil(
-                (new Date(current.targetEndAt).getTime() - now.getTime()) / 1000
-              )
-            )
-          : current.remainingSecondsOnPause ?? current.durationSeconds;
-
-      return this.repo.updatePomodoroState(userId, {
+      const remaining = this.computeRemainingSeconds(
+        current,
+        prefs,
+        now.getTime()
+      );
+      const updated = await this.repo.updatePomodoroState(userId, {
         status: "paused",
         targetEndAt: null,
         remainingSecondsOnPause: remaining,
       });
+      return this.withRemainingSeconds(updated, prefs);
     }
 
     if (input.action === "resume") {
-      const remaining =
-        current.remainingSecondsOnPause ?? modeDuration(current.mode);
-      return this.repo.updatePomodoroState(userId, {
+      const pausedRemaining =
+        current.remainingSecondsOnPause !== null &&
+        Number.isFinite(current.remainingSecondsOnPause) &&
+        current.remainingSecondsOnPause > 0
+          ? Math.floor(current.remainingSecondsOnPause)
+          : this.modeDurationSeconds(current.mode, prefs);
+      const updated = await this.repo.updatePomodoroState(userId, {
         status: "running",
         startedAt: current.startedAt ?? now,
-        targetEndAt: new Date(now.getTime() + remaining * 1000),
+        targetEndAt: new Date(now.getTime() + pausedRemaining * 1000),
         remainingSecondsOnPause: null,
       });
+      return this.withRemainingSeconds(updated, prefs);
     }
 
     if (input.action === "reset" || input.action === "switch_mode") {
-      const dur = input.durationSeconds ?? modeDuration(nextMode);
-      return this.repo.updatePomodoroState(userId, {
+      const updated = await this.repo.updatePomodoroState(userId, {
         mode: nextMode,
         status: "idle",
-        durationSeconds: dur,
+        durationSeconds: baseDuration,
         startedAt: null,
         targetEndAt: null,
         remainingSecondsOnPause: null,
       });
+      return this.withRemainingSeconds(updated, prefs);
     }
 
     // set_meta
-    return this.repo.updatePomodoroState(userId, {
+    const updated = await this.repo.updatePomodoroState(userId, {
       ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
       ...(input.label !== undefined ? { label: input.label } : {}),
     });
+    return this.withRemainingSeconds(updated, prefs);
   }
 
   async completePomodoroSession(
@@ -392,18 +472,28 @@ export class ProductivityService {
       this.repo.getOrCreatePomodoroState(userId),
     ]);
 
-    const completedAt = input.completedAt
+    const rawCompleted = input.completedAt
       ? new Date(input.completedAt)
       : new Date();
-    const startedAt = input.startedAt
+    const completedAt = Number.isFinite(rawCompleted.getTime())
+      ? rawCompleted
+      : new Date();
+    const safeDuration =
+      Number.isFinite(input.durationSeconds) && input.durationSeconds > 0
+        ? Math.floor(input.durationSeconds)
+        : this.modeDurationSeconds(input.mode, prefs);
+    const rawStarted = input.startedAt
       ? new Date(input.startedAt)
-      : new Date(completedAt.getTime() - input.durationSeconds * 1000);
+      : new Date(completedAt.getTime() - safeDuration * 1000);
+    const startedAt = Number.isFinite(rawStarted.getTime())
+      ? rawStarted
+      : new Date(completedAt.getTime() - safeDuration * 1000);
 
     const { session, duplicate } = await this.repo.createPomodoroSession(
       userId,
       {
         mode: input.mode,
-        durationSeconds: input.durationSeconds,
+        durationSeconds: safeDuration,
         taskId: input.taskId ?? currentState.taskId ?? null,
         label: input.label,
         ...(input.idempotencyKey !== undefined
@@ -415,7 +505,11 @@ export class ProductivityService {
     );
 
     if (duplicate) {
-      return { session, state: currentState, duplicate: true };
+      return {
+        session,
+        state: this.withRemainingSeconds(currentState, prefs),
+        duplicate: true,
+      };
     }
 
     const nextWorkCount =
@@ -430,12 +524,7 @@ export class ProductivityService {
           : "short_break"
         : "work";
 
-    const nextDur =
-      nextMode === "work"
-        ? prefs.pomodoroWorkMin * 60
-        : nextMode === "short_break"
-          ? prefs.pomodoroBreakMin * 60
-          : prefs.pomodoroLongBreakMin * 60;
+    const nextDur = this.modeDurationSeconds(nextMode, prefs);
 
     const shouldAutoSwitch = input.autoSwitch ?? prefs.pomodoroAutoSwitch;
     const now = new Date();
@@ -452,7 +541,11 @@ export class ProductivityService {
       completedWorkCount: nextWorkCount,
     });
 
-    return { session, state: updatedState, duplicate: false };
+    return {
+      session,
+      state: this.withRemainingSeconds(updatedState, prefs),
+      duplicate: false,
+    };
   }
 
   async deletePomodoroSession(userId: string, sessionId: string) {
@@ -1067,8 +1160,23 @@ export class ProductivityService {
         })),
     ]);
 
-    const hasGmail = integrations.some((i) => i.provider === "gmail");
-    const hasCalendar = integrations.some((i) => i.provider === "googlecalendar");
+    const hasGmailRow = integrations.some((i) => i.provider === "gmail");
+    const hasCalendarRow = integrations.some(
+      (i) => i.provider === "googlecalendar"
+    );
+
+    const [gmailReconnect, calendarReconnect] = await Promise.all([
+      hasGmailRow && typeof this.corsairService.isReconnectRequired === "function"
+        ? this.corsairService.isReconnectRequired(userId, "gmail")
+        : Promise.resolve(false),
+      hasCalendarRow &&
+      typeof this.corsairService.isReconnectRequired === "function"
+        ? this.corsairService.isReconnectRequired(userId, "googlecalendar")
+        : Promise.resolve(false),
+    ]);
+
+    const hasGmail = hasGmailRow && !gmailReconnect;
+    const hasCalendar = hasCalendarRow && !calendarReconnect;
 
     // Fetch Gmail & Google Calendar summaries gracefully in parallel without blocking DB analytics
     const [emailResult, calendarResult] = await Promise.allSettled([

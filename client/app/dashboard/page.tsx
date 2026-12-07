@@ -26,11 +26,13 @@ import {
 } from "recharts";
 import {
   AlertTriangle,
+  ArrowRight,
   Bookmark,
   Calendar,
   CheckSquare,
   CloudSun,
   Command,
+  Flame,
   Mail,
   NotebookPen,
   Timer,
@@ -46,12 +48,12 @@ export default function DashboardPage() {
   const [customTo, setCustomTo] = useState("");
   const [data, setData] = useState<UnifiedDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<unknown>(null);
   const [greeting, setGreeting] = useState("Welcome back");
 
   const loadDashboard = useCallback(async () => {
     try {
-      setError("");
+      setError(null);
       const res = await getUnifiedDashboard({
         range,
         from: range === "custom" && customFrom ? customFrom : undefined,
@@ -63,9 +65,7 @@ export default function DashboardPage() {
         hr < 12 ? "Good Morning" : hr < 18 ? "Good Afternoon" : "Good Evening"
       );
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load unified dashboard"
-      );
+      setError(err);
     } finally {
       setLoading(false);
     }
@@ -108,7 +108,9 @@ export default function DashboardPage() {
   if (loading) {
     return (
       <AppShell>
-        <LoadingState />
+        <div className="mx-auto max-w-7xl">
+          <LoadingState variant="dashboard" label="Loading overview dashboard..." />
+        </div>
       </AppShell>
     );
   }
@@ -116,11 +118,13 @@ export default function DashboardPage() {
   if (error || !data) {
     return (
       <AppShell>
-        <ErrorState
-          title="Unable to load dashboard"
-          description={error || "Unexpected error"}
-          onRetry={loadDashboard}
-        />
+        <div className="mx-auto max-w-7xl">
+          <ErrorState
+            error={error}
+            title={error ? undefined : "Unable to load dashboard"}
+            onRetry={loadDashboard}
+          />
+        </div>
       </AppShell>
     );
   }
@@ -130,71 +134,75 @@ export default function DashboardPage() {
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="mx-auto max-w-7xl space-y-6">
         {/* Header & Range Selector */}
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight text-white">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
               {greeting}
             </h1>
-            <p className="mt-1 text-sm text-zinc-400">
+            <p className="mt-1 text-sm text-muted-foreground">
               {insight ||
                 "Your personal operating system for work, focus, and everyday life."}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                { id: "today", label: "Today" },
-                { id: "7d", label: "7 Days" },
-                { id: "30d", label: "30 Days" },
-                { id: "90d", label: "90 Days" },
-                { id: "custom", label: "Custom" },
-              ] as const
-            ).map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => setRange(preset.id)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                  range === preset.id
-                    ? "bg-white text-black"
-                    : "border border-white/10 text-zinc-400 hover:bg-white/5 hover:text-white"
-                }`}
-              >
-                {preset.label}
-              </button>
-            ))}
+            <div
+              role="group"
+              aria-label="Dashboard date range"
+              className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card p-1"
+            >
+              {(
+                [
+                  { id: "today", label: "Today" },
+                  { id: "7d", label: "7 Days" },
+                  { id: "30d", label: "30 Days" },
+                  { id: "90d", label: "90 Days" },
+                  { id: "custom", label: "Custom" },
+                ] as const
+              ).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={range === preset.id}
+                  onClick={() => setRange(preset.id)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    range === preset.id
+                      ? "border border-emerald-500/30 bg-emerald-500/15 text-emerald-200"
+                      : "border border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
 
             {range === "custom" && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Input
                   type="date"
                   value={customFrom}
                   onChange={(e) => setCustomFrom(e.target.value)}
                   aria-label="Custom start date"
-                  className="h-8 w-36 border-white/10 bg-[#111111] text-xs text-white"
+                  className="h-9 w-36 text-xs"
                 />
                 <Input
                   type="date"
                   value={customTo}
                   onChange={(e) => setCustomTo(e.target.value)}
                   aria-label="Custom end date"
-                  className="h-8 w-36 border-white/10 bg-[#111111] text-xs text-white"
+                  className="h-9 w-36 text-xs"
                 />
               </div>
             )}
           </div>
         </div>
 
-        {/* Quick Navigation Pills */}
+        {/* Quick Navigation */}
         <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            onClick={() => router.push("/command-center")}
-          >
-            <Command className="mr-1.5 h-3.5 w-3.5" />
+          <Button size="sm" onClick={() => router.push("/command-center")}>
+            <Command className="h-3.5 w-3.5" aria-hidden="true" />
             Command Center
           </Button>
           <Button
@@ -202,7 +210,7 @@ export default function DashboardPage() {
             variant="outline"
             onClick={() => router.push("/tasks")}
           >
-            <CheckSquare className="mr-1.5 h-3.5 w-3.5" />
+            <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
             Tasks
           </Button>
           <Button
@@ -210,7 +218,7 @@ export default function DashboardPage() {
             variant="outline"
             onClick={() => router.push("/focus")}
           >
-            <Timer className="mr-1.5 h-3.5 w-3.5" />
+            <Timer className="h-3.5 w-3.5" aria-hidden="true" />
             Start Focus
           </Button>
           <Button
@@ -218,7 +226,7 @@ export default function DashboardPage() {
             variant="outline"
             onClick={() => router.push("/finance")}
           >
-            <Wallet className="mr-1.5 h-3.5 w-3.5" />
+            <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
             Finance
           </Button>
           <Button
@@ -226,34 +234,39 @@ export default function DashboardPage() {
             variant="outline"
             onClick={() => router.push("/notes")}
           >
-            <NotebookPen className="mr-1.5 h-3.5 w-3.5" />
-            Inbox & Review
+            <NotebookPen className="h-3.5 w-3.5" aria-hidden="true" />
+            Inbox &amp; Review
           </Button>
           <Button
             size="sm"
             variant="outline"
             onClick={() => router.push("/calendar")}
           >
-            <Calendar className="mr-1.5 h-3.5 w-3.5" />
+            <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
             Unified Calendar
           </Button>
         </div>
 
         {/* Primary KPI Row */}
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             title="Tasks Queue"
             value={pendingTasks}
+            icon={CheckSquare}
+            tone={data.tasks.overdue > 0 ? "amber" : "default"}
             description={`${data.tasks.done} done • ${data.tasks.overdue} overdue`}
           />
           <StatCard
             title={`Focus (${range.toUpperCase()})`}
             value={`${data.focus.rangeMinutes}m`}
+            icon={Timer}
+            tone="emerald"
             description={`${data.focus.rangeSessions} sessions • ${data.focus.todayMinutes}m today`}
           />
           <StatCard
             title="Monthly Spending"
             value={formatCurrency(data.finance.monthlyExpense, currency)}
+            icon={Wallet}
             description={
               data.finance.monthlyBudget > 0
                 ? `${data.finance.budgetUtilizationPct}% of ${formatCurrency(
@@ -266,41 +279,54 @@ export default function DashboardPage() {
           <StatCard
             title="Inbox & Habits"
             value={`${data.habits.completedToday}/${data.habits.activeCount}`}
+            icon={Flame}
+            tone="sky"
             description={`Habits today • ${data.integrations.unreadEmailCount} unread emails`}
           />
         </div>
 
         {/* Analytics Charts & Workflow Breakdown */}
         <div className="grid gap-6 lg:grid-cols-12">
-          <Card className="lg:col-span-7">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-white">
+          <Card className="min-w-0 lg:col-span-7">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-foreground">
                 Spending Breakdown
               </h2>
               <Link
                 href="/finance"
-                className="text-xs text-blue-400 hover:text-blue-300"
+                className="inline-flex items-center gap-1 text-xs font-medium text-emerald-300 transition hover:text-emerald-200"
               >
-                Open Finance →
+                <span>Open Finance</span>
+                <ArrowRight className="h-3 w-3" aria-hidden="true" />
               </Link>
             </div>
             {data.finance.spendingByCategory.length === 0 ? (
               <EmptyState
+                compact
+                icon={Wallet}
                 title="No spending recorded in this period"
                 description="Log expenses in Finance to visualize category cashflow."
-              />
+              >
+                <Button size="sm" variant="outline" onClick={() => router.push("/finance")}>
+                  Log Expense
+                </Button>
+              </EmptyState>
             ) : (
-              <div className="h-60 w-full">
+              <div className="h-60 min-w-0 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.finance.spendingByCategory}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                    <XAxis dataKey="category" stroke="#a1a1aa" fontSize={12} />
-                    <YAxis stroke="#a1a1aa" fontSize={12} />
+                  <BarChart
+                    data={data.finance.spendingByCategory}
+                    margin={{ top: 8, right: 8, left: -12, bottom: 4 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(182, 212, 194, 0.12)" />
+                    <XAxis dataKey="category" stroke="#9eb0a5" fontSize={12} />
+                    <YAxis stroke="#9eb0a5" fontSize={12} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: "#111111",
-                        borderColor: "rgba(255,255,255,0.1)",
-                        color: "#ffffff",
+                        backgroundColor: "#131b17",
+                        borderColor: "rgba(182, 212, 194, 0.18)",
+                        borderRadius: "10px",
+                        color: "#edf3ef",
                       }}
                       formatter={(val) =>
                         formatCurrency(Number(val ?? 0), currency)
@@ -308,7 +334,7 @@ export default function DashboardPage() {
                     />
                     <Bar
                       dataKey="amount"
-                      fill="#60a5fa"
+                      fill="#34d399"
                       radius={[6, 6, 0, 0]}
                       name="Spent"
                     />
@@ -318,21 +344,19 @@ export default function DashboardPage() {
             )}
           </Card>
 
-          <Card className="lg:col-span-5 space-y-5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-white">
+          <Card className="min-w-0 space-y-5 lg:col-span-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-foreground">
                 Workspace Pulse
               </h2>
-              <Badge variant="outline" className="border-white/10 text-zinc-300">
-                {data.bookmarks.total} bookmarks
-              </Badge>
+              <Badge variant="outline">{data.bookmarks.total} bookmarks</Badge>
             </div>
 
             <div className="space-y-3">
               <div>
-                <div className="mb-1 flex justify-between text-xs text-zinc-400">
+                <div className="mb-1 flex justify-between text-xs text-muted-foreground">
                   <span>Todo</span>
-                  <span>{data.tasks.todo}</span>
+                  <span className="tabular-nums">{data.tasks.todo}</span>
                 </div>
                 <Progress
                   aria-label="Todo tasks progress"
@@ -346,9 +370,9 @@ export default function DashboardPage() {
               </div>
 
               <div>
-                <div className="mb-1 flex justify-between text-xs text-zinc-400">
+                <div className="mb-1 flex justify-between text-xs text-muted-foreground">
                   <span>In Progress</span>
-                  <span>{data.tasks.inProgress}</span>
+                  <span className="tabular-nums">{data.tasks.inProgress}</span>
                 </div>
                 <Progress
                   aria-label="In progress tasks progress"
@@ -362,9 +386,9 @@ export default function DashboardPage() {
               </div>
 
               <div>
-                <div className="mb-1 flex justify-between text-xs text-zinc-400">
+                <div className="mb-1 flex justify-between text-xs text-muted-foreground">
                   <span>Done</span>
-                  <span>{data.tasks.done}</span>
+                  <span className="tabular-nums">{data.tasks.done}</span>
                 </div>
                 <Progress
                   aria-label="Done tasks progress"
@@ -378,34 +402,34 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            {/* Weather Compact Widget */}
-            <div className="rounded-lg border border-white/10 bg-black/50 p-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-sm font-medium text-white">
-                  <CloudSun className="h-4 w-4 text-amber-400" />
+            <div className="rounded-xl border border-border bg-surface-recessed p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                  <CloudSun className="h-4 w-4 text-amber-300" aria-hidden="true" />
                   Weather Snapshot
                 </div>
                 <Link
                   href="/weather"
-                  className="text-xs text-blue-400 hover:text-blue-300"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-emerald-300 transition hover:text-emerald-200"
                 >
-                  Details →
+                  <span>Details</span>
+                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
                 </Link>
               </div>
               {data.weather.configured === false ? (
-                <p className="mt-2 text-xs text-zinc-400">
+                <p className="mt-2 text-xs text-muted-foreground">
                   OpenWeatherMap key not configured on server.
                 </p>
               ) : "error" in data.weather ? (
-                <p className="mt-2 text-xs text-zinc-400">
+                <p className="mt-2 text-xs text-muted-foreground">
                   {data.weather.error}
                 </p>
               ) : (
-                <div className="mt-2 flex items-baseline justify-between">
-                  <span className="text-sm text-zinc-300">
+                <div className="mt-2 flex items-baseline justify-between gap-2">
+                  <span className="truncate text-sm text-muted-foreground">
                     {data.weather.location} • {data.weather.condition}
                   </span>
-                  <span className="text-lg font-semibold text-white">
+                  <span className="shrink-0 text-lg font-semibold tabular-nums text-foreground">
                     {Math.round(data.weather.temp)}°
                     {data.weather.unit === "metric" ? "C" : "F"}
                   </span>
@@ -417,96 +441,94 @@ export default function DashboardPage() {
 
         {/* Lower Modules: Tasks, Google Integrations, Recent Notes & Bookmarks */}
         <div className="grid gap-6 lg:grid-cols-3">
-          {/* Priority Tasks */}
-          <Card>
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-white">
+          <Card className="min-w-0">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-foreground">
                 Active Tasks
               </h2>
               <Link
                 href="/tasks"
-                className="text-xs text-blue-400 hover:text-blue-300"
+                className="inline-flex items-center gap-1 text-xs font-medium text-emerald-300 transition hover:text-emerald-200"
               >
-                View All →
+                <span>View All</span>
+                <ArrowRight className="h-3 w-3" aria-hidden="true" />
               </Link>
             </div>
 
             {data.upcomingTasks.length === 0 ? (
-              <p className="text-sm text-zinc-400">
+              <p className="text-sm text-muted-foreground">
                 No pending tasks. Enjoy the clear queue!
               </p>
             ) : (
               <div className="space-y-2.5">
                 {data.upcomingTasks.map((task) => (
-                  <div
+                  <Link
                     key={task.id}
-                    className="rounded-lg border border-white/10 bg-black/50 p-3"
+                    href="/tasks"
+                    className="block rounded-xl border border-border/80 bg-surface-recessed p-3 transition hover:border-emerald-500/30 hover:bg-muted/40"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-sm font-medium text-white">
+                      <p className="min-w-0 truncate text-sm font-medium text-foreground">
                         {task.title}
                       </p>
-                      <Badge
-                        variant="outline"
-                        className="border-white/10 text-[11px] text-zinc-300"
-                      >
+                      <Badge variant="outline">
                         {task.status.replace("_", " ")}
                       </Badge>
                     </div>
                     {task.deadline && (
-                      <p className="mt-1 flex items-center gap-1 text-xs text-zinc-400">
-                        <AlertTriangle className="h-3 w-3 text-amber-400" />
+                      <p className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground">
+                        <AlertTriangle className="h-3 w-3 text-amber-300" aria-hidden="true" />
                         Due {new Date(task.deadline).toLocaleDateString()}
                       </p>
                     )}
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
           </Card>
 
-          {/* Google Calendar & Gmail */}
-          <Card>
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-white">
-                Gmail & Calendar
+          <Card className="min-w-0">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-foreground">
+                Gmail &amp; Calendar
               </h2>
               <Link
                 href="/settings"
-                className="text-xs text-blue-400 hover:text-blue-300"
+                className="inline-flex items-center gap-1 text-xs font-medium text-emerald-300 transition hover:text-emerald-200"
               >
-                Integrations →
+                <span>Integrations</span>
+                <ArrowRight className="h-3 w-3" aria-hidden="true" />
               </Link>
             </div>
 
             {!data.integrations.gmailConnected &&
             !data.integrations.calendarConnected ? (
-              <div className="rounded-lg border border-dashed border-white/10 p-5 text-center">
-                <p className="text-sm text-zinc-400">
-                  Connect Gmail and Google Calendar in Settings to sync emails
-                  and meetings directly alongside your tasks.
-                </p>
+              <EmptyState
+                compact
+                icon={Mail}
+                title="Google services disconnected"
+                description="Connect Gmail and Google Calendar in Settings to sync emails and meetings."
+              >
                 <Button
                   size="sm"
                   variant="outline"
-                  className="mt-3"
                   onClick={() => router.push("/settings")}
                 >
                   Connect Services
                 </Button>
-              </div>
+              </EmptyState>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {data.integrations.upcomingGoogleEvents.slice(0, 3).map((ev) => (
                   <div
                     key={ev.id}
-                    className="rounded-lg border border-white/10 bg-black/50 p-3"
+                    className="rounded-xl border border-border/80 bg-surface-recessed p-3"
                   >
-                    <div className="flex items-center gap-2 text-sm font-medium text-white">
-                      <Calendar className="h-3.5 w-3.5 text-blue-400" />
+                    <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                      <Calendar className="h-3.5 w-3.5 shrink-0 text-sky-400" aria-hidden="true" />
                       <span className="truncate">{ev.title}</span>
                     </div>
-                    <p className="mt-1 text-xs text-zinc-400">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {new Date(ev.start).toLocaleString()}
                     </p>
                   </div>
@@ -514,13 +536,13 @@ export default function DashboardPage() {
                 {data.integrations.recentEmails.slice(0, 2).map((mail) => (
                   <div
                     key={mail.id}
-                    className="rounded-lg border border-white/10 bg-black/50 p-3"
+                    className="rounded-xl border border-border/80 bg-surface-recessed p-3"
                   >
-                    <div className="flex items-center gap-2 text-sm font-medium text-white">
-                      <Mail className="h-3.5 w-3.5 text-emerald-400" />
+                    <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
                       <span className="truncate">{mail.subject}</span>
                     </div>
-                    <p className="mt-0.5 truncate text-xs text-zinc-400">
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
                       {mail.from}
                     </p>
                   </div>
@@ -529,50 +551,51 @@ export default function DashboardPage() {
             )}
           </Card>
 
-          {/* Recent Notes & Bookmarks */}
-          <Card>
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-white">
-                Inbox & Bookmarks
+          <Card className="min-w-0">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-foreground">
+                Inbox &amp; Bookmarks
               </h2>
               <Link
                 href="/notes"
-                className="text-xs text-blue-400 hover:text-blue-300"
+                className="inline-flex items-center gap-1 text-xs font-medium text-emerald-300 transition hover:text-emerald-200"
               >
-                Open Notes →
+                <span>Open Notes</span>
+                <ArrowRight className="h-3 w-3" aria-hidden="true" />
               </Link>
             </div>
 
             <div className="space-y-2.5">
               {data.recentNotes.length === 0 ? (
-                <p className="text-sm text-zinc-400">
+                <p className="text-sm text-muted-foreground">
                   No recent quick captures.
                 </p>
               ) : (
                 data.recentNotes.map((note) => (
-                  <div
+                  <Link
                     key={note.id}
-                    className="rounded-lg border border-white/10 bg-black/50 p-3"
+                    href="/notes"
+                    className="block rounded-xl border border-border/80 bg-surface-recessed p-3 transition hover:border-emerald-500/30"
                   >
-                    <p className="truncate text-sm font-medium text-white">
+                    <p className="truncate text-sm font-medium text-foreground">
                       {note.title || note.kind.replace("_", " ")}
                     </p>
-                    <p className="mt-0.5 line-clamp-2 text-xs text-zinc-400">
+                    <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
                       {note.content}
                     </p>
-                  </div>
+                  </Link>
                 ))
               )}
 
               <Link
                 href="/bookmarks"
-                className="flex items-center justify-between rounded-lg border border-white/10 bg-black/40 p-3 text-sm text-zinc-300 hover:border-white/25 hover:text-white"
+                className="flex items-center justify-between rounded-xl border border-border bg-surface-recessed p-3 text-sm text-foreground/90 transition hover:border-emerald-500/30 hover:bg-muted/40"
               >
                 <span className="flex items-center gap-2">
-                  <Bookmark className="h-4 w-4 text-blue-400" />
+                  <Bookmark className="h-4 w-4 text-emerald-300" aria-hidden="true" />
                   Saved Bookmarks
                 </span>
-                <span className="text-xs text-zinc-400">
+                <span className="text-xs tabular-nums text-muted-foreground">
                   {data.bookmarks.favorites} ★ / {data.bookmarks.total}
                 </span>
               </Link>

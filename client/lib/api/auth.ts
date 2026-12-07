@@ -68,6 +68,17 @@ export async function resetPassword(data: {
     {
       method: "POST",
       body: JSON.stringify(data),
+      skipAuthRedirect: true,
+    }
+  );
+}
+
+export async function verifyEmail(token: string) {
+  return apiFetch<{ message: string }>(
+    `/auth/verify-email?token=${encodeURIComponent(token)}`,
+    {
+      method: "GET",
+      skipAuthRedirect: true,
     }
   );
 }

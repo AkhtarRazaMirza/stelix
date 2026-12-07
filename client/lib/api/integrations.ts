@@ -1,13 +1,16 @@
 import { apiFetch } from "./client";
 import { invalidateCommandCenterCache } from "./command-center-cache";
 
+export interface IntegrationStatusItem {
+  id: string | null;
+  provider: string;
+  connected: boolean;
+  reconnectRequired?: boolean;
+}
+
 export function getIntegrations() {
   return apiFetch<{
-    integrations: {
-      id: string | null;
-      provider: string;
-      connected: boolean;
-    }[];
+    integrations: IntegrationStatusItem[];
   }>("/integrations");
 }
 

@@ -16,7 +16,7 @@ import {
 import { db } from "../config/db.js";
 import { usersTable } from "../db/schema.js";
 
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { TokenService } from "../config/jwt.js";
 import type { Response } from "express";
@@ -33,6 +33,7 @@ import {
     UnauthorizedError,
     ValidationError,
 } from "../errors/app.errors.js";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcrypt";
 
 export class AuthService {
@@ -68,6 +69,29 @@ export class AuthService {
 
     private async hashPassword(password: string) {
         return bcrypt.hash(password, 12);
+    }
+
+    private passwordFingerprint(passwordHash?: string | null): string {
+        return createHmac("sha256", env.JWT_PASSWORD_RESET_SECRET)
+            .update(passwordHash ?? "no-password")
+            .digest("hex");
+    }
+
+    private verifyPasswordFingerprint(
+        expectedFp: string,
+        providedFp: unknown
+    ): boolean {
+        if (
+            typeof providedFp !== "string" ||
+            !/^[0-9a-f]{64}$/i.test(providedFp) ||
+            providedFp.length !== expectedFp.length
+        ) {
+            return false;
+        }
+        return timingSafeEqual(
+            Buffer.from(expectedFp, "utf8"),
+            Buffer.from(providedFp.toLowerCase(), "utf8")
+        );
     }
 
     private async verifyPassword(
@@ -388,7 +412,8 @@ export class AuthService {
         try {
             const resetToken =
                 this.tokenService.generatePasswordResetToken(
-                    user.id
+                    user.id,
+                    this.passwordFingerprint(user.passwordHash)
                 );
 
             await this.emailService.sendForgotPasswordEmail(
@@ -429,10 +454,34 @@ export class AuthService {
             throw new NotFoundError("User not found");
         }
 
+        if (
+            !this.verifyPasswordFingerprint(
+                this.passwordFingerprint(user.passwordHash),
+                payload.fp
+            )
+        ) {
+            throw new UnauthorizedError(
+                "This password reset link is invalid, expired, or has already been used. Please request a new one."
+            );
+        }
+
         const passwordHash = await this.hashPassword(validatedInput.newPassword);
-        await db.update(usersTable).set({
-            passwordHash: passwordHash
-        }).where(eq(usersTable.id, user.id))
+        const hashCondition =
+            user.passwordHash === null
+                ? isNull(usersTable.passwordHash)
+                : eq(usersTable.passwordHash, user.passwordHash);
+
+        const updatedUsers = await db
+            .update(usersTable)
+            .set({ passwordHash })
+            .where(and(eq(usersTable.id, user.id), hashCondition))
+            .returning({ id: usersTable.id });
+
+        if (updatedUsers.length === 0) {
+            throw new UnauthorizedError(
+                "This password reset link is invalid, expired, or has already been used. Please request a new one."
+            );
+        }
 
         return {
             success: true,

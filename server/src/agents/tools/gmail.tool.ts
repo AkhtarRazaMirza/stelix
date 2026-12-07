@@ -18,6 +18,7 @@ export function createGmailTools(
   const sendEmail: ToolDefinition = {
     name: "send_email",
     category: "email",
+    sideEffect: true,
     schema: {
       type: "function",
       function: {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { sendAgentMessage } from "@/lib/api/agent";
 import { ApiError } from "@/lib/api/client";
@@ -26,6 +26,7 @@ interface UseAgentChat {
 export function useAgentChat(): UseAgentChat {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
+  const failedAttemptRef = useRef<{ prompt: string; key: string } | null>(null);
 
   const send = useCallback(
     async (message: string) => {
@@ -33,6 +34,12 @@ export function useAgentChat(): UseAgentChat {
       if (trimmed.length === 0 || loading) {
         return;
       }
+
+      // Reuse the same idempotencyKey when retrying the immediately preceding
+      // failed/partial prompt so completed side effects are never duplicated.
+      const reusable = failedAttemptRef.current;
+      const idempotencyKey =
+        reusable && reusable.prompt === trimmed ? reusable.key : createId();
 
       const userMessage: ChatMessage = {
         id: createId(),
@@ -44,7 +51,15 @@ export function useAgentChat(): UseAgentChat {
       setLoading(true);
 
       try {
-        const result = await sendAgentMessage(trimmed);
+        const result = await sendAgentMessage(trimmed, idempotencyKey);
+
+        if (result.ambiguous) {
+          failedAttemptRef.current = null;
+        } else if (result.partialSuccess) {
+          failedAttemptRef.current = { prompt: trimmed, key: idempotencyKey };
+        } else {
+          failedAttemptRef.current = null;
+        }
 
         setMessages((prev) => [
           ...prev,
@@ -53,9 +68,12 @@ export function useAgentChat(): UseAgentChat {
             role: "assistant",
             content: result.response,
             actions: result.actions,
+            partialSuccess: Boolean(result.partialSuccess || result.ambiguous),
           },
         ]);
       } catch (error) {
+        failedAttemptRef.current = { prompt: trimmed, key: idempotencyKey };
+
         const content =
           error instanceof ApiError
             ? error.message
@@ -77,7 +95,10 @@ export function useAgentChat(): UseAgentChat {
     [loading]
   );
 
-  const reset = useCallback(() => setMessages([]), []);
+  const reset = useCallback(() => {
+    failedAttemptRef.current = null;
+    setMessages([]);
+  }, []);
 
   return { messages, loading, send, reset };
 }

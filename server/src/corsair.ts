@@ -7,6 +7,11 @@ import { googlecalendar } from "@corsair-dev/googlecalendar";
 import { env } from "./env.js";
 import { logger } from "./config/logger.js";
 import { getPgSslConfig } from "./config/ssl.js";
+import { assertSafeTestDatabaseUrl } from "./config/test-db-guard.js";
+
+if (process.env.VITEST === "true" || env.NODE_ENV === "test") {
+  assertSafeTestDatabaseUrl(env.DATABASE_URL, env.NODE_ENV);
+}
 
 const ssl = getPgSslConfig(env.DATABASE_URL, env.NODE_ENV);
 
@@ -29,10 +34,7 @@ corsairPool.on("error", (error) => {
 });
 
 export const corsair = createCorsair({
-  plugins: [
-    gmail(),
-    googlecalendar(),
-  ],
+  plugins: [gmail(), googlecalendar()],
   database: corsairPool,
   kek: env.CORSAIR_KEK,
   multiTenancy: true,

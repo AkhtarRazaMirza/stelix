@@ -1,5 +1,16 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import { z } from "zod";
+
+// Never auto-load server/.env inside Vitest or NODE_ENV=test so test suites
+// fail closed rather than silently reading a remote production DATABASE_URL.
+// In local development, load .env.local first so local overrides (such as a
+// local DATABASE_URL) take precedence over .env without modifying .env.
+if (process.env.VITEST !== "true" && process.env.NODE_ENV !== "test") {
+  if (process.env.NODE_ENV !== "production") {
+    dotenv.config({ path: ".env.local" });
+  }
+  dotenv.config();
+}
 
 const envSchema = z.object({
   GOOGLE_OAUTH_CLIENT_ID: z.string().optional().default(""),
@@ -25,7 +36,7 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
   JWT_PASSWORD_RESET_SECRET: z.string().min(1),
   JWT_PASSWORD_RESET_EXPIRES_IN: z.string().min(1),
-  NODE_ENV: z.enum(["development", "production"]).default("development"),
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().default(8000),
   LOGGER_LEVEL: z.enum(["error", "debug", "info"]).optional(),
   GROQ_API_KEY: z.string().optional().default(""),
@@ -71,7 +82,7 @@ export function createEnv(env: NodeJS.ProcessEnv) {
 
     throw new Error(
       `Invalid or missing environment variables:\n${issues}\n\n` +
-        `Check your .env file against .env.example.`
+        "Check your .env file against .env.example."
     );
   }
 

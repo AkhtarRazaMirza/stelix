@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
+import { StatCard } from "@/components/ui/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -36,6 +37,7 @@ import {
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   bulkUpdateTaskStatus,
   createTask,
@@ -53,9 +55,11 @@ import {
   AlertTriangle,
   Calendar,
   CheckCircle2,
+  Clock,
   Columns3,
   Edit3,
   List as ListIcon,
+  ListTodo,
   Plus,
   Repeat,
   Search,
@@ -68,24 +72,28 @@ const STATUS_COLUMNS: Array<{
   label: string;
   accent: string;
 }> = [
-  { value: "todo", label: "Todo", accent: "border-zinc-500/40 text-zinc-300" },
+  {
+    value: "todo",
+    label: "Todo",
+    accent: "border-border bg-muted/60 text-foreground",
+  },
   {
     value: "in_progress",
     label: "In Progress",
-    accent: "border-blue-500/40 text-blue-300",
+    accent: "border-sky-500/35 bg-sky-500/12 text-sky-200",
   },
   {
     value: "done",
     label: "Done",
-    accent: "border-emerald-500/40 text-emerald-300",
+    accent: "border-emerald-500/35 bg-emerald-500/12 text-emerald-200",
   },
 ];
 
 const PRIORITY_STYLE: Record<TaskPriority, string> = {
-  low: "border-zinc-700 bg-zinc-800/70 text-zinc-300",
-  medium: "border-blue-500/30 bg-blue-500/10 text-blue-300",
-  high: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-  urgent: "border-red-500/40 bg-red-500/15 text-red-300",
+  low: "border-border bg-muted/60 text-muted-foreground",
+  medium: "border-sky-500/30 bg-sky-500/12 text-sky-200",
+  high: "border-amber-500/30 bg-amber-500/12 text-amber-200",
+  urgent: "border-red-500/35 bg-red-500/15 text-red-200",
 };
 
 interface TaskFormState {
@@ -124,7 +132,7 @@ function toLocalDatetimeInput(iso: string | null): string {
 export default function TasksPage() {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [nowMs, setNowMs] = useState<number>(0);
 
   const [viewMode, setViewMode] = useState<"kanban" | "list">("kanban");
@@ -139,6 +147,8 @@ export default function TasksPage() {
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const [form, setForm] = useState<TaskFormState>(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
+  const [taskToDelete, setTaskToDelete] = useState<TaskItem | null>(null);
+  const [deletingTask, setDeletingTask] = useState(false);
 
   const fetchTasks = useCallback(async () => {
     try {
@@ -153,7 +163,7 @@ export default function TasksPage() {
       setTasks(res.tasks);
       setNowMs(Date.now());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load tasks");
+      setError(err);
     } finally {
       setLoading(false);
     }
@@ -282,14 +292,19 @@ export default function TasksPage() {
     }
   }
 
-  async function handleDelete(task: TaskItem) {
+  async function handleConfirmDelete() {
+    if (!taskToDelete) return;
+    setDeletingTask(true);
     try {
-      await deleteTask(task.id);
-      setSelectedIds((prev) => prev.filter((id) => id !== task.id));
+      await deleteTask(taskToDelete.id);
+      setSelectedIds((prev) => prev.filter((id) => id !== taskToDelete.id));
       toast.success("Task deleted");
+      setTaskToDelete(null);
       await fetchTasks();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to delete task");
+    } finally {
+      setDeletingTask(false);
     }
   }
 
@@ -320,95 +335,95 @@ export default function TasksPage() {
 
   return (
     <AppShell>
-      <div className="space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <PageHeader
-            title="Tasks & Workflows"
-            description="Manage Todo, In Progress, and Done workflows with deadlines, priorities, and recurring schedules."
-          />
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-white/10 bg-[#111111] p-1">
-              <button
-                type="button"
-                onClick={() => setViewMode("kanban")}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                  viewMode === "kanban"
-                    ? "bg-white text-black"
-                    : "text-zinc-400 hover:text-white"
-                }`}
+      <div className="mx-auto max-w-7xl space-y-6">
+        <PageHeader
+          title="Tasks & Workflows"
+          description="Manage Todo, In Progress, and Done workflows with deadlines, priorities, and recurring schedules."
+          actions={
+            <>
+              <div
+                role="group"
+                aria-label="View mode"
+                className="inline-flex rounded-xl border border-border bg-card p-1"
               >
-                <Columns3 className="h-3.5 w-3.5" />
-                Board
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("list")}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                  viewMode === "list"
-                    ? "bg-white text-black"
-                    : "text-zinc-400 hover:text-white"
-                }`}
-              >
-                <ListIcon className="h-3.5 w-3.5" />
-                List
-              </button>
-            </div>
+                <button
+                  type="button"
+                  aria-pressed={viewMode === "kanban"}
+                  onClick={() => setViewMode("kanban")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    viewMode === "kanban"
+                      ? "border border-emerald-500/30 bg-emerald-500/15 text-emerald-200"
+                      : "border border-transparent text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Columns3 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Board
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={viewMode === "list"}
+                  onClick={() => setViewMode("list")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    viewMode === "list"
+                      ? "border border-emerald-500/30 bg-emerald-500/15 text-emerald-200"
+                      : "border border-transparent text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <ListIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  List
+                </button>
+              </div>
 
-            <Button onClick={() => openCreateDialog("todo")}>
-              <Plus className="mr-1.5 h-4 w-4" />
-              New Task
-            </Button>
-          </div>
-        </div>
+              <Button onClick={() => openCreateDialog("todo")}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                New Task
+              </Button>
+            </>
+          }
+        />
 
         {/* Summary KPI Strip */}
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <Card className="p-4">
-            <p className="text-xs text-zinc-400">Todo</p>
-            <p className="mt-1 text-2xl font-semibold text-white">
-              {counts.todo}
-            </p>
-          </Card>
-          <Card className="p-4">
-            <p className="text-xs text-zinc-400">In Progress</p>
-            <p className="mt-1 text-2xl font-semibold text-blue-400">
-              {counts.inProgress}
-            </p>
-          </Card>
-          <Card className="p-4">
-            <p className="text-xs text-zinc-400">Completed</p>
-            <p className="mt-1 text-2xl font-semibold text-emerald-400">
-              {counts.done}
-            </p>
-          </Card>
-          <Card className="p-4">
-            <p className="text-xs text-zinc-400">Overdue</p>
-            <p className="mt-1 text-2xl font-semibold text-red-400">
-              {counts.overdue}
-            </p>
-          </Card>
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <StatCard title="Todo" value={counts.todo} icon={ListTodo} />
+          <StatCard
+            title="In Progress"
+            value={counts.inProgress}
+            icon={Clock}
+            tone="sky"
+          />
+          <StatCard
+            title="Completed"
+            value={counts.done}
+            icon={CheckCircle2}
+            tone="emerald"
+          />
+          <StatCard
+            title="Overdue"
+            value={counts.overdue}
+            icon={AlertTriangle}
+            tone={counts.overdue > 0 ? "rose" : "default"}
+          />
         </div>
 
         {/* Filter & Search Bar */}
         <Card className="p-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <div className="relative min-w-0 sm:col-span-2 lg:col-span-3 xl:col-span-2">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search title, category, or notes..."
                 aria-label="Search tasks"
-                className="border-border bg-background/80 pl-9 text-foreground"
+                className="pl-9"
               />
             </div>
 
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger
-                aria-label="Filter by status"
-                className="w-full min-w-0 border-border bg-background/80 text-foreground"
-              >
+              <SelectTrigger aria-label="Filter by status" className="w-full min-w-0">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -420,10 +435,7 @@ export default function TasksPage() {
             </Select>
 
             <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-              <SelectTrigger
-                aria-label="Filter by priority"
-                className="w-full min-w-0 border-border bg-background/80 text-foreground"
-              >
+              <SelectTrigger aria-label="Filter by priority" className="w-full min-w-0">
                 <SelectValue placeholder="Priority" />
               </SelectTrigger>
               <SelectContent>
@@ -436,10 +448,7 @@ export default function TasksPage() {
             </Select>
 
             <Select value={dueFilter} onValueChange={setDueFilter}>
-              <SelectTrigger
-                aria-label="Filter by due date"
-                className="w-full min-w-0 border-border bg-background/80 text-foreground"
-              >
+              <SelectTrigger aria-label="Filter by due date" className="w-full min-w-0">
                 <SelectValue placeholder="Due Date" />
               </SelectTrigger>
               <SelectContent>
@@ -451,10 +460,7 @@ export default function TasksPage() {
             </Select>
 
             <Select value={sortBy} onValueChange={setSortBy}>
-              <SelectTrigger
-                aria-label="Sort tasks"
-                className="w-full min-w-0 border-border bg-background/80 text-foreground"
-              >
+              <SelectTrigger aria-label="Sort tasks" className="w-full min-w-0">
                 <SelectValue placeholder="Sort" />
               </SelectTrigger>
               <SelectContent>
@@ -466,8 +472,8 @@ export default function TasksPage() {
           </div>
 
           {selectedIds.length > 0 && (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-2.5">
-              <span className="text-xs font-medium text-blue-200">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5">
+              <span className="text-xs font-medium text-emerald-200">
                 {selectedIds.length} task(s) selected
               </span>
               <div className="flex flex-wrap items-center gap-2">
@@ -501,20 +507,33 @@ export default function TasksPage() {
         </Card>
 
         {loading ? (
-          <LoadingState />
+          <LoadingState variant="cards" label="Loading tasks..." />
         ) : error ? (
           <ErrorState
-            title="Could not load tasks"
-            description={error}
+            error={error}
             onRetry={fetchTasks}
           />
         ) : tasks.length === 0 ? (
           <EmptyState
+            icon={ListTodo}
             title="No tasks match your filters"
             description="Create your first task or relax your search filters to see your productivity queue."
           >
+            {(search || statusFilter !== "all" || priorityFilter !== "all" || dueFilter !== "all") && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearch("");
+                  setStatusFilter("all");
+                  setPriorityFilter("all");
+                  setDueFilter("all");
+                }}
+              >
+                Reset Filters
+              </Button>
+            )}
             <Button onClick={() => openCreateDialog("todo")}>
-              <Plus className="mr-1.5 h-4 w-4" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Create Task
             </Button>
           </EmptyState>
@@ -525,7 +544,7 @@ export default function TasksPage() {
               return (
                 <div
                   key={col.value}
-                  className="flex flex-col rounded-xl border border-white/10 bg-[#111111] p-4"
+                  className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-4"
                 >
                   <div className="mb-4 flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -534,14 +553,14 @@ export default function TasksPage() {
                       >
                         {col.label}
                       </span>
-                      <span className="text-xs text-zinc-500">
+                      <span className="text-xs font-medium tabular-nums text-muted-foreground">
                         {columnTasks.length}
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={() => openCreateDialog(col.value)}
-                      className="rounded-md p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       aria-label={`Add task to ${col.label}`}
                     >
                       <Plus className="h-4 w-4" />
@@ -550,7 +569,7 @@ export default function TasksPage() {
 
                   <div className="space-y-3">
                     {columnTasks.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-white/10 p-6 text-center text-xs text-zinc-500">
+                      <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
                         No tasks in {col.label}
                       </div>
                     ) : (
@@ -560,36 +579,34 @@ export default function TasksPage() {
                         return (
                           <div
                             key={task.id}
-                            className={`rounded-lg border p-3.5 transition ${
+                            className={`rounded-xl border p-3.5 transition ${
                               overdue
-                                ? "border-red-500/40 bg-red-500/5"
-                                : "border-white/10 bg-black/50 hover:border-white/20"
+                                ? "border-red-500/35 bg-red-500/[0.06]"
+                                : "border-border/80 bg-surface-recessed hover:border-emerald-500/30"
                             }`}
                           >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="flex items-start gap-2.5">
-                                <Checkbox
-                                  checked={selected}
-                                  onCheckedChange={() => toggleSelection(task.id)}
-                                  aria-label={`Select ${task.title}`}
-                                  className="mt-0.5"
-                                />
-                                <div>
-                                  <p
-                                    className={`text-sm font-medium ${
-                                      task.status === "done"
-                                        ? "text-zinc-500 line-through"
-                                        : "text-white"
-                                    }`}
-                                  >
-                                    {task.title}
+                            <div className="flex items-start gap-2.5">
+                              <Checkbox
+                                checked={selected}
+                                onCheckedChange={() => toggleSelection(task.id)}
+                                aria-label={`Select ${task.title}`}
+                                className="mt-0.5"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p
+                                  className={`text-sm font-medium ${
+                                    task.status === "done"
+                                      ? "text-muted-foreground line-through"
+                                      : "text-foreground"
+                                  }`}
+                                >
+                                  {task.title}
+                                </p>
+                                {task.description && (
+                                  <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                                    {task.description}
                                   </p>
-                                  {task.description && (
-                                    <p className="mt-1 line-clamp-2 text-xs text-zinc-400">
-                                      {task.description}
-                                    </p>
-                                  )}
-                                </div>
+                                )}
                               </div>
                             </div>
 
@@ -600,43 +617,35 @@ export default function TasksPage() {
                               >
                                 {task.priority}
                               </Badge>
-                              <Badge
-                                variant="outline"
-                                className="border-white/10 text-zinc-300"
-                              >
-                                {task.category}
-                              </Badge>
+                              <Badge variant="outline">{task.category}</Badge>
                               {task.recurrence !== "none" && (
                                 <Badge
                                   variant="outline"
-                                  className="border-violet-500/30 bg-violet-500/10 text-violet-300"
+                                  className="border-violet-500/30 bg-violet-500/12 text-violet-200"
                                 >
-                                  <Repeat className="mr-1 h-3 w-3" />
+                                  <Repeat className="mr-1 h-3 w-3" aria-hidden="true" />
                                   {task.recurrence}
                                 </Badge>
                               )}
                               {overdue && (
-                                <Badge
-                                  variant="outline"
-                                  className="border-red-500/40 bg-red-500/15 text-red-300"
-                                >
-                                  <AlertTriangle className="mr-1 h-3 w-3" />
+                                <Badge variant="destructive">
+                                  <AlertTriangle className="mr-1 h-3 w-3" aria-hidden="true" />
                                   Overdue
                                 </Badge>
                               )}
                             </div>
 
                             {task.deadline && (
-                              <div className="mt-2.5 flex items-center gap-1.5 text-xs text-zinc-400">
-                                <Calendar className="h-3.5 w-3.5" />
+                              <div className="mt-2.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                                <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 <span>
                                   {new Date(task.deadline).toLocaleString()}
                                 </span>
                               </div>
                             )}
 
-                            <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5">
-                              <div className="flex items-center gap-1">
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5">
+                              <div className="flex flex-wrap items-center gap-1">
                                 {STATUS_COLUMNS.filter(
                                   (target) => target.value !== task.status
                                 ).map((target) => (
@@ -646,7 +655,7 @@ export default function TasksPage() {
                                     onClick={() =>
                                       handleStatusChange(task, target.value)
                                     }
-                                    className="rounded border border-white/10 px-2 py-1 text-[11px] text-zinc-300 transition hover:bg-white/10 hover:text-white"
+                                    className="rounded-md border border-border bg-card px-2 py-1 text-[11px] font-medium text-foreground/85 transition hover:border-emerald-500/35 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                   >
                                     {target.label}
                                   </button>
@@ -657,15 +666,15 @@ export default function TasksPage() {
                                 <button
                                   type="button"
                                   onClick={() => openEditDialog(task)}
-                                  className="rounded p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                                  className="rounded-md p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                   aria-label={`Edit ${task.title}`}
                                 >
                                   <Edit3 className="h-3.5 w-3.5" />
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => handleDelete(task)}
-                                  className="rounded p-1 text-zinc-400 transition hover:bg-red-500/10 hover:text-red-400"
+                                  onClick={() => setTaskToDelete(task)}
+                                  className="rounded-md p-1.5 text-muted-foreground transition hover:bg-red-500/15 hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                   aria-label={`Delete ${task.title}`}
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
@@ -682,10 +691,10 @@ export default function TasksPage() {
             })}
           </div>
         ) : (
-          <Card className="p-0 overflow-hidden">
+          <Card className="overflow-hidden p-0 sm:p-0">
             <Table>
               <TableHeader>
-                <TableRow className="border-white/10 hover:bg-transparent">
+                <TableRow className="hover:bg-transparent">
                   <TableHead className="w-10" />
                   <TableHead>Task</TableHead>
                   <TableHead>Status</TableHead>
@@ -701,9 +710,7 @@ export default function TasksPage() {
                   return (
                     <TableRow
                       key={task.id}
-                      className={`border-white/10 ${
-                        overdue ? "bg-red-500/5" : ""
-                      }`}
+                      className={overdue ? "bg-red-500/[0.05]" : undefined}
                     >
                       <TableCell>
                         <Checkbox
@@ -715,14 +722,17 @@ export default function TasksPage() {
                       <TableCell>
                         <div className="flex items-center gap-2">
                           {task.status === "done" && (
-                            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                            <CheckCircle2
+                              className="h-4 w-4 shrink-0 text-emerald-400"
+                              aria-hidden="true"
+                            />
                           )}
-                          <div>
+                          <div className="min-w-0">
                             <p
                               className={`font-medium ${
                                 task.status === "done"
-                                  ? "text-zinc-500 line-through"
-                                  : "text-white"
+                                  ? "text-muted-foreground line-through"
+                                  : "text-foreground"
                               }`}
                             >
                               {task.title}
@@ -744,15 +754,14 @@ export default function TasksPage() {
                         >
                           <SelectTrigger
                             aria-label={`Status for ${task.title}`}
-                            className="h-8 w-36 border-border bg-background/80 text-xs text-foreground"
+                            size="sm"
+                            className="w-36 text-xs"
                           >
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="todo">Todo</SelectItem>
-                            <SelectItem value="in_progress">
-                              In Progress
-                            </SelectItem>
+                            <SelectItem value="in_progress">In Progress</SelectItem>
                             <SelectItem value="done">Done</SelectItem>
                           </SelectContent>
                         </Select>
@@ -765,20 +774,22 @@ export default function TasksPage() {
                           {task.priority}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-zinc-300">
+                      <TableCell className="text-muted-foreground">
                         {task.category}
                       </TableCell>
                       <TableCell>
                         {task.deadline ? (
                           <span
                             className={
-                              overdue ? "text-red-400 font-medium" : "text-zinc-300"
+                              overdue
+                                ? "font-medium text-red-300"
+                                : "text-muted-foreground"
                             }
                           >
                             {new Date(task.deadline).toLocaleString()}
                           </span>
                         ) : (
-                          <span className="text-zinc-500">—</span>
+                          <span className="text-muted-foreground">—</span>
                         )}
                       </TableCell>
                       <TableCell className="text-right">
@@ -793,8 +804,8 @@ export default function TasksPage() {
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="text-red-400 hover:text-red-300"
-                            onClick={() => handleDelete(task)}
+                            className="text-red-300 hover:bg-red-500/15 hover:text-red-200"
+                            onClick={() => setTaskToDelete(task)}
                           >
                             Delete
                           </Button>
@@ -810,12 +821,12 @@ export default function TasksPage() {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="border-white/10 bg-[#111111] text-white sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               {editingTask ? "Edit Task" : "Create Task"}
             </DialogTitle>
-            <DialogDescription className="text-zinc-400">
+            <DialogDescription>
               Configure status, deadline, priority, tags, and recurring schedule.
             </DialogDescription>
           </DialogHeader>
@@ -831,7 +842,6 @@ export default function TasksPage() {
                   setForm((prev) => ({ ...prev, title: e.target.value }))
                 }
                 placeholder="Finalize Q4 roadmap presentation"
-                className="border-white/10 bg-black text-white"
               />
             </div>
 
@@ -844,11 +854,10 @@ export default function TasksPage() {
                   setForm((prev) => ({ ...prev, description: e.target.value }))
                 }
                 placeholder="Optional short summary"
-                className="border-white/10 bg-black text-white"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="task-status">Status</Label>
                 <Select
@@ -860,7 +869,7 @@ export default function TasksPage() {
                   <SelectTrigger
                     id="task-status"
                     aria-label="Task status"
-                    className="w-full border-border bg-background/80 text-foreground"
+                    className="w-full"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -886,7 +895,7 @@ export default function TasksPage() {
                   <SelectTrigger
                     id="task-priority"
                     aria-label="Task priority"
-                    className="w-full border-border bg-background/80 text-foreground"
+                    className="w-full"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -900,7 +909,7 @@ export default function TasksPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="task-category">Category</Label>
                 <Input
@@ -910,7 +919,6 @@ export default function TasksPage() {
                     setForm((prev) => ({ ...prev, category: e.target.value }))
                   }
                   placeholder="Work, Personal, Finance..."
-                  className="border-white/10 bg-black text-white"
                 />
               </div>
 
@@ -928,7 +936,7 @@ export default function TasksPage() {
                   <SelectTrigger
                     id="task-recurrence"
                     aria-label="Task recurrence"
-                    className="w-full border-border bg-background/80 text-foreground"
+                    className="w-full"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -942,7 +950,7 @@ export default function TasksPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="task-deadline">Deadline</Label>
                 <Input
@@ -952,7 +960,6 @@ export default function TasksPage() {
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, deadline: e.target.value }))
                   }
-                  className="border-white/10 bg-black text-white"
                 />
               </div>
 
@@ -965,7 +972,6 @@ export default function TasksPage() {
                     setForm((prev) => ({ ...prev, tags: e.target.value }))
                   }
                   placeholder="deep-work, q4"
-                  className="border-white/10 bg-black text-white"
                 />
               </div>
             </div>
@@ -980,7 +986,6 @@ export default function TasksPage() {
                   setForm((prev) => ({ ...prev, notes: e.target.value }))
                 }
                 placeholder="Additional details, links, or checklist context..."
-                className="border-white/10 bg-black text-white"
               />
             </div>
 
@@ -1003,6 +1008,22 @@ export default function TasksPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(taskToDelete)}
+        onOpenChange={(open) => {
+          if (!open) setTaskToDelete(null);
+        }}
+        title="Delete task"
+        description={
+          taskToDelete
+            ? `Are you sure you want to delete "${taskToDelete.title}"? This action cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete Task"
+        loading={deletingTask}
+        onConfirm={handleConfirmDelete}
+      />
     </AppShell>
   );
 }

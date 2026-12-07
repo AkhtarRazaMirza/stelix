@@ -10,6 +10,8 @@ import { CommandCenterErrorState } from "./error-state";
 import { WidgetSkeleton } from "./loading-state";
 import type { SectionStatus } from "@/lib/api/command-center";
 import { senderName, inboxTime } from "./utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 interface InboxWidgetProps {
   status: SectionStatus;
@@ -38,19 +40,18 @@ function InboxWidgetComponent({
       icon={Mail}
       badge={
         unreadCount > 0 ? (
-          <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-xs font-medium text-blue-300">
-            {unreadCount} unread
-          </span>
+          <Badge variant="info">{unreadCount} unread</Badge>
         ) : null
       }
       action={
         status === "connected" && emails.length > 0 ? (
           <button
+            type="button"
             onClick={onViewAll}
-            className="flex items-center gap-1 text-xs text-zinc-400 transition hover:text-white"
+            className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             View all
-            <ArrowRight className="h-3 w-3" />
+            <ArrowRight className="h-3 w-3" aria-hidden="true" />
           </button>
         ) : null
       }
@@ -63,22 +64,29 @@ function InboxWidgetComponent({
           <CommandCenterEmptyState
             icon={Mail}
             title="No connected Gmail account"
-            description="Connect Gmail to see your recent messages here."
+            description="Connect Gmail in Settings to view recent messages and unread counts."
             compact
           >
-            <button
-              onClick={onConnect}
-              className="rounded-lg bg-white px-4 py-2 text-sm font-medium text-black transition hover:bg-zinc-200"
-            >
+            <Button size="sm" onClick={onConnect}>
               Connect Gmail
-            </button>
+            </Button>
           </CommandCenterEmptyState>
+        </div>
+      ) : status === "reconnect-required" ? (
+        <div className="p-5">
+          <CommandCenterErrorState
+            title="Gmail needs reconnection"
+            description="Your Gmail authorization expired or was revoked. Reconnect in Settings to restore your inbox."
+            actionLabel="Reconnect Gmail"
+            onAction={onConnect}
+            compact
+          />
         </div>
       ) : status === "error" ? (
         <div className="p-5">
           <CommandCenterErrorState
             title="Unable to load inbox"
-            description="Gmail is temporarily unavailable."
+            description="Gmail is temporarily unavailable. Check your connection or try again."
             onRetry={onRetry}
             compact
           />
@@ -93,26 +101,27 @@ function InboxWidgetComponent({
           />
         </div>
       ) : (
-        <ul className="divide-y divide-white/5">
+        <ul className="divide-y divide-border/60">
           {visible.map((email) => (
             <li key={email.id}>
               <button
+                type="button"
                 onClick={onViewAll}
-                className="flex w-full flex-col gap-1 px-5 py-3 text-left transition hover:bg-white/[0.03]"
+                className="flex w-full flex-col gap-1 px-5 py-3 text-left transition hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className="flex min-w-0 items-center gap-2">
                     {!email.isRead && (
                       <span
-                        className="h-2 w-2 shrink-0 rounded-full bg-blue-400"
+                        className="h-2 w-2 shrink-0 rounded-full bg-emerald-400"
                         aria-label="Unread"
                       />
                     )}
                     <span
                       className={`truncate text-sm ${
                         email.isRead
-                          ? "text-zinc-400"
-                          : "font-semibold text-white"
+                          ? "text-muted-foreground"
+                          : "font-semibold text-foreground"
                       }`}
                     >
                       {senderName(email.from)}
@@ -126,13 +135,13 @@ function InboxWidgetComponent({
 
                 <span
                   className={`truncate text-sm ${
-                    email.isRead ? "text-zinc-400" : "text-white"
+                    email.isRead ? "text-muted-foreground" : "text-foreground"
                   }`}
                 >
                   {email.subject || "(no subject)"}
                 </span>
 
-                <span className="truncate text-xs text-muted-foreground">
+                <span className="truncate text-xs text-subtle-foreground">
                   {email.snippet}
                 </span>
               </button>
