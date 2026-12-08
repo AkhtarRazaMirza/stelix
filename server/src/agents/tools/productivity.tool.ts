@@ -149,6 +149,7 @@ export function createProductivityTools(
   const createTask: ToolDefinition = {
     name: "create_task",
     category: "tasks",
+    sideEffect: true,
     schema: {
       type: "function",
       function: {
@@ -225,6 +226,7 @@ export function createProductivityTools(
   const completeTask: ToolDefinition = {
     name: "complete_task",
     category: "tasks",
+    sideEffect: true,
     schema: {
       type: "function",
       function: {
@@ -267,6 +269,7 @@ export function createProductivityTools(
   const deleteTask: ToolDefinition = {
     name: "delete_task",
     category: "tasks",
+    sideEffect: true,
     schema: {
       type: "function",
       function: {
@@ -319,6 +322,7 @@ export function createProductivityTools(
   const startFocusSession: ToolDefinition = {
     name: "start_focus_session",
     category: "focus",
+    sideEffect: true,
     schema: {
       type: "function",
       function: {
@@ -479,6 +483,7 @@ export function createProductivityTools(
   const captureQuickNote: ToolDefinition = {
     name: "capture_quick_note",
     category: "planner",
+    sideEffect: true,
     schema: {
       type: "function",
       function: {

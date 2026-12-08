@@ -1,3 +1,6 @@
+import { AlertCircle, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+
 interface CalendarErrorStateProps {
   title: string;
   description: string;
@@ -10,18 +13,20 @@ export function CalendarErrorState({
   onRetry,
 }: CalendarErrorStateProps) {
   return (
-    <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-6 text-center">
-      <h3 className="text-base font-semibold text-red-400">{title}</h3>
-
-      <p className="mt-2 text-sm text-zinc-300">{description}</p>
-
+    <div
+      role="alert"
+      className="flex flex-col items-center justify-center rounded-xl border border-red-500/25 bg-red-500/[0.07] p-8 text-center"
+    >
+      <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/15 text-red-300">
+        <AlertCircle className="h-5 w-5" aria-hidden="true" />
+      </span>
+      <h3 className="text-base font-semibold text-red-200">{title}</h3>
+      <p className="mt-1.5 text-sm text-foreground/85">{description}</p>
       {onRetry && (
-        <button
-          onClick={onRetry}
-          className="mt-4 rounded-lg border border-white/10 px-4 py-2 text-sm transition hover:bg-white/5"
-        >
+        <Button variant="outline" size="sm" onClick={onRetry} className="mt-4">
+          <RefreshCw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
           Try again
-        </button>
+        </Button>
       )}
     </div>
   );

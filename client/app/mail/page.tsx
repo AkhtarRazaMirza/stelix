@@ -13,6 +13,8 @@ import { EmailViewer } from "@/components/mail/email-viewer";
 import { MailLoadingState } from "@/components/mail/loading-state";
 import { MailEmptyState } from "@/components/mail/empty-state";
 import { MailErrorState } from "@/components/mail/error-state";
+import { Button } from "@/components/ui/button";
+import { StatusBanner } from "@/components/ui/status-banner";
 
 const ComposeEmailModal = dynamic(
   () => import("@/components/mail/compose-email-modal").then((m) => m.ComposeEmailModal),
@@ -27,11 +29,16 @@ import {
   refreshInbox,
 } from "@/lib/api/gmail";
 import { getIntegrations } from "@/lib/api/integrations";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, isIntegrationAuthError } from "@/lib/api/client";
 import { normalizeReplyRecipient } from "@/lib/reply-recipient";
 import type { EmailDetail, EmailSummary, MailView } from "@/types/gmail";
 
-type ListState = "loading" | "ready" | "error" | "not-connected";
+type ListState =
+  | "loading"
+  | "ready"
+  | "error"
+  | "not-connected"
+  | "reconnect-required";
 
 export default function MailPage() {
   const router = useRouter();
@@ -52,7 +59,6 @@ export default function MailPage() {
   const [composeSubject, setComposeSubject] = useState("");
   const [sentNotice, setSentNotice] = useState(false);
 
-  // Auto-dismiss the "email sent" confirmation after a few seconds.
   useEffect(() => {
     if (!sentNotice) return;
     const timer = setTimeout(() => setSentNotice(false), 4000);
@@ -64,33 +70,27 @@ export default function MailPage() {
       setSelected(null);
       setSelectedId(null);
 
-      const [integrationsRes, mailRes] = await Promise.allSettled([
-        getIntegrations(),
-        target === "inbox" ? getInbox() : getSentEmails(),
-      ]);
-
-      if (integrationsRes.status === "rejected") {
-        setListState("error");
-        return;
-      }
-
-      const gmail = integrationsRes.value.integrations.find(
+      const integrationsRes = await getIntegrations();
+      const gmail = integrationsRes.integrations.find(
         (item) => item.provider === "gmail"
       );
+
+      if (gmail?.reconnectRequired) {
+        setListState("reconnect-required");
+        return;
+      }
 
       if (!gmail?.connected) {
         setListState("not-connected");
         return;
       }
 
-      if (mailRes.status === "fulfilled") {
-        setEmails(mailRes.value.emails);
-        setListState("ready");
-      } else {
-        setListState("error");
-      }
-    } catch {
-      setListState("error");
+      const mailRes =
+        target === "inbox" ? await getInbox() : await getSentEmails();
+      setEmails(mailRes.emails);
+      setListState("ready");
+    } catch (err) {
+      setListState(isIntegrationAuthError(err) ? "reconnect-required" : "error");
     }
   }, []);
 
@@ -113,7 +113,7 @@ export default function MailPage() {
     }
     setView(next);
     setListState("loading");
-    loadList(next);
+    void loadList(next);
   }
 
   const handleSelect = useCallback(async (email: EmailSummary) => {
@@ -154,11 +154,12 @@ export default function MailPage() {
 
   const handleClearSearch = useCallback(() => {
     if (view === "inbox") {
-      loadList("inbox");
+      void loadList("inbox");
     }
   }, [view, loadList]);
 
   async function handleRefresh() {
+    if (listState === "not-connected") return;
     setRefreshing(true);
 
     try {
@@ -188,32 +189,40 @@ export default function MailPage() {
 
   return (
     <AppShell>
-      <div className="flex h-[calc(100vh-7rem)] flex-col gap-4">
+      <div className="mx-auto flex h-[calc(100dvh-7.5rem)] min-h-[480px] max-w-7xl flex-col gap-4">
         {sentNotice && (
-          <div className="rounded-lg border border-green-500/20 bg-green-500/10 px-4 py-3 text-sm text-green-400">
+          <StatusBanner tone="success">
             Email sent successfully.
-          </div>
+          </StatusBanner>
         )}
 
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#111111] p-1">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="group"
+            aria-label="Mail folder"
+            className="inline-flex items-center gap-1 rounded-xl border border-border bg-card p-1"
+          >
             <button
+              type="button"
+              aria-pressed={view === "inbox"}
               onClick={() => handleViewChange("inbox")}
-              className={`rounded-md px-4 py-1.5 text-sm transition ${
+              className={`rounded-lg px-4 py-1.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 view === "inbox"
-                  ? "bg-white/10 text-white"
-                  : "text-zinc-400 hover:text-white"
+                  ? "border border-emerald-500/30 bg-emerald-500/15 text-emerald-200"
+                  : "border border-transparent text-muted-foreground hover:text-foreground"
               }`}
             >
               Inbox
             </button>
 
             <button
+              type="button"
+              aria-pressed={view === "sent"}
               onClick={() => handleViewChange("sent")}
-              className={`rounded-md px-4 py-1.5 text-sm transition ${
+              className={`rounded-lg px-4 py-1.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 view === "sent"
-                  ? "bg-white/10 text-white"
-                  : "text-zinc-400 hover:text-white"
+                  ? "border border-emerald-500/30 bg-emerald-500/15 text-emerald-200"
+                  : "border border-transparent text-muted-foreground hover:text-foreground"
               }`}
             >
               Sent
@@ -221,28 +230,41 @@ export default function MailPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
+            <Button
+              type="button"
+              variant="outline"
               onClick={handleRefresh}
-              disabled={refreshing || listState === "loading"}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm transition hover:bg-white/5 disabled:opacity-50"
+              disabled={
+                refreshing ||
+                listState === "loading" ||
+                listState === "not-connected" ||
+                listState === "reconnect-required"
+              }
             >
               <RefreshCw
                 className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+                aria-hidden="true"
               />
               Refresh
-            </button>
+            </Button>
 
-            <button
+            <Button
+              type="button"
               onClick={openCompose}
-              className="flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-medium text-black transition hover:bg-zinc-200"
+              disabled={
+                listState === "not-connected" ||
+                listState === "reconnect-required"
+              }
             >
-              <PenSquare className="h-4 w-4" />
+              <PenSquare className="h-4 w-4" aria-hidden="true" />
               Compose
-            </button>
+            </Button>
           </div>
         </div>
 
-        {view === "inbox" && (
+        {view === "inbox" &&
+          listState !== "not-connected" &&
+          listState !== "reconnect-required" && (
           <SearchBar
             onSearch={handleSearch}
             onClear={handleClearSearch}
@@ -250,22 +272,33 @@ export default function MailPage() {
           />
         )}
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 md:grid-cols-[360px_1fr]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 md:grid-cols-[340px_1fr] lg:grid-cols-[380px_1fr]">
           {/* List panel — hidden on mobile when an email is open */}
-          <div className={`min-h-0 overflow-y-auto rounded-xl border border-white/10 bg-[#111111] ${selected || detailLoading ? "hidden md:block" : "block"}`}>
+          <div
+            className={`min-h-0 overflow-y-auto rounded-xl border border-border bg-card ${
+              selected || detailLoading ? "hidden md:block" : "block"
+            }`}
+          >
             {listState === "loading" ? (
               <MailLoadingState />
-            ) : listState === "not-connected" ? (
+            ) : listState === "not-connected" || listState === "reconnect-required" ? (
               <MailEmptyState
-                title="No connected Gmail account"
-                description="Connect Gmail to use the command center."
+                title={
+                  listState === "reconnect-required"
+                    ? "Gmail needs reconnection"
+                    : "No connected Gmail account"
+                }
+                description={
+                  listState === "reconnect-required"
+                    ? "Your Gmail authorization expired or was revoked. Reconnect in Settings to restore your mail."
+                    : "Connect Gmail in Settings to read, search, and send emails."
+                }
               >
-                <button
-                  onClick={() => router.push("/settings")}
-                  className="rounded-lg bg-white px-4 py-2 text-sm font-medium text-black transition hover:bg-zinc-200"
-                >
-                  Go to Settings
-                </button>
+                <Button onClick={() => router.push("/settings")}>
+                  {listState === "reconnect-required"
+                    ? "Reconnect in Settings"
+                    : "Go to Settings"}
+                </Button>
               </MailEmptyState>
             ) : listState === "error" ? (
               <MailErrorState
@@ -292,36 +325,49 @@ export default function MailPage() {
           </div>
 
           {/* Viewer panel — full screen on mobile when email is open, right pane on desktop */}
-          <div className={`min-h-0 overflow-hidden rounded-xl border border-white/10 bg-[#111111] md:block ${selected || detailLoading ? "block" : "hidden"}`}>
-            {/* Mobile back button */}
+          <div
+            className={`flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card md:flex ${
+              selected || detailLoading ? "flex" : "hidden"
+            }`}
+          >
             {(selected || detailLoading) && (
-              <div className="flex items-center border-b border-white/10 px-4 py-2 md:hidden">
+              <div className="flex shrink-0 items-center border-b border-border px-4 py-2.5 md:hidden">
                 <button
-                  onClick={() => { setSelected(null); setSelectedId(null); }}
-                  className="flex items-center gap-2 text-sm text-zinc-400 hover:text-white"
+                  type="button"
+                  onClick={() => {
+                    setSelected(null);
+                    setSelectedId(null);
+                  }}
+                  className="inline-flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <ArrowLeft className="h-4 w-4" />
-                  Back
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  Back to {view === "inbox" ? "Inbox" : "Sent"}
                 </button>
               </div>
             )}
-            {detailLoading ? (
-              <div className="flex h-full items-center justify-center">
-                <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
-              </div>
-            ) : detailError ? (
-              <MailErrorState
-                title="Unable to open email"
-                description={detailError}
-              />
-            ) : selected ? (
-              <EmailViewer email={selected} onReply={handleReply} />
-            ) : (
-              <MailEmptyState
-                title="Select an email"
-                description="Choose a message from the list to read it here."
-              />
-            )}
+            <div className="min-h-0 flex-1">
+              {detailLoading ? (
+                <div
+                  role="status"
+                  aria-label="Loading email"
+                  className="flex h-full items-center justify-center"
+                >
+                  <Loader2 className="h-6 w-6 animate-spin text-emerald-300" />
+                </div>
+              ) : detailError ? (
+                <MailErrorState
+                  title="Unable to open email"
+                  description={detailError}
+                />
+              ) : selected ? (
+                <EmailViewer email={selected} onReply={handleReply} />
+              ) : (
+                <MailEmptyState
+                  title="Select an email"
+                  description="Choose a message from the list to read it here."
+                />
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -335,7 +381,7 @@ export default function MailPage() {
           onSent={() => {
             setSentNotice(true);
             if (view === "sent") {
-              loadList("sent");
+              void loadList("sent");
             }
           }}
         />

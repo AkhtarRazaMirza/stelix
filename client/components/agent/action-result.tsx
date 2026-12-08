@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Check,
   X,
   Mail,
@@ -64,11 +65,6 @@ function formatTime(iso: string | undefined): string | undefined {
   });
 }
 
-/**
- * Maps a tool's structured `detail` payload to labelled rows for a
- * demo-friendly result card. Returns an empty list when no detail is
- * available, in which case only the summary header is shown.
- */
 function buildRows(action: AgentAction): DetailRow[] {
   const detail = action.detail ?? {};
   const rows: DetailRow[] = [];
@@ -107,11 +103,10 @@ function buildRows(action: AgentAction): DetailRow[] {
   return rows;
 }
 
-/**
- * Derives a short bold title for the card header from the tool, falling back
- * to the model-provided summary for tools without a dedicated title.
- */
 function cardTitle(action: AgentAction): string {
+  if (action.status === "ambiguous") {
+    return "Outcome Uncertain";
+  }
   switch (action.tool) {
     case "send_email":
       return action.status === "success" ? "Email Sent" : "Email Failed";
@@ -141,44 +136,57 @@ function cardTitle(action: AgentAction): string {
 export function ActionResult({ action }: ActionResultProps) {
   const Icon = CATEGORY_ICON[action.category] ?? Mail;
   const success = action.status === "success";
+  const ambiguous = action.status === "ambiguous";
   const rows = success ? buildRows(action) : [];
   const title = cardTitle(action);
   const showSubtitle = title !== action.summary;
 
   return (
     <div
-      className={`rounded-xl border px-3 py-2.5 text-sm ${
+      className={`rounded-xl border px-3.5 py-2.5 text-sm ${
         success
-          ? "border-emerald-500/20 bg-emerald-500/[0.06]"
-          : "border-red-500/20 bg-red-500/[0.06]"
+          ? "border-emerald-500/25 bg-emerald-500/[0.07]"
+          : ambiguous
+            ? "border-amber-500/30 bg-amber-500/[0.08]"
+            : "border-red-500/25 bg-red-500/[0.07]"
       }`}
     >
       <div className="flex items-center gap-2.5">
         <span
           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${
             success
-              ? "bg-emerald-500/15 text-emerald-400"
-              : "bg-red-500/15 text-red-400"
+              ? "bg-emerald-500/18 text-emerald-300"
+              : ambiguous
+                ? "bg-amber-500/20 text-amber-300"
+                : "bg-red-500/18 text-red-300"
           }`}
         >
           {success ? (
-            <Check className="h-3.5 w-3.5" />
+            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : ambiguous ? (
+            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
           ) : (
-            <X className="h-3.5 w-3.5" />
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
           )}
         </span>
 
-        <Icon className="h-4 w-4 shrink-0 text-zinc-500" />
+        <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 
         <span
-          className={`font-medium ${success ? "text-white" : "text-red-300"}`}
+          className={`font-medium ${
+            success
+              ? "text-foreground"
+              : ambiguous
+                ? "text-amber-100"
+                : "text-red-200"
+          }`}
         >
           {title}
         </span>
       </div>
 
       {showSubtitle && (
-        <p className="mt-1 pl-[2.25rem] text-xs text-zinc-400">
+        <p className="mt-1 pl-[2.25rem] text-xs text-muted-foreground">
           {action.summary}
         </p>
       )}
@@ -187,8 +195,8 @@ export function ActionResult({ action }: ActionResultProps) {
         <dl className="mt-2 space-y-1 pl-[2.25rem]">
           {rows.map((row) => (
             <div key={row.label} className="flex gap-2 text-xs">
-              <dt className="w-20 shrink-0 text-zinc-500">{row.label}</dt>
-              <dd className="min-w-0 flex-1 truncate text-zinc-200">
+              <dt className="w-20 shrink-0 text-muted-foreground">{row.label}</dt>
+              <dd className="min-w-0 flex-1 truncate text-foreground">
                 {row.value}
               </dd>
             </div>

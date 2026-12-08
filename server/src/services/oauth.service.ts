@@ -3,7 +3,7 @@ import { generateOAuthUrl, processOAuthCallback, decodeOAuthState } from "corsai
 import { corsair } from "../corsair.js";
 import { env } from "../env.js";
 import { logger } from "../config/logger.js";
-import { ForbiddenError, ValidationError } from "../errors/app.errors.js";
+import { ForbiddenError, AppError, ValidationError } from "../errors/app.errors.js";
 import { IntegrationRepository } from "../repositories/integration.repository.js";
 import { CorsairService } from "./corsair.service.js";
 import type {
@@ -13,10 +13,22 @@ import type {
 
 export class OAuthService {
   constructor(
-    private readonly integrationRepository = new IntegrationRepository()
+    private readonly integrationRepository = new IntegrationRepository(),
+    private readonly corsairService = new CorsairService()
   ) {}
 
   public async getConnectUrl(userId: string, provider: IntegrationProvider) {
+    if (
+      !env.GOOGLE_OAUTH_CLIENT_ID?.trim() ||
+      !env.GOOGLE_OAUTH_CLIENT_SECRET?.trim()
+    ) {
+      throw new AppError(
+        "Google OAuth credentials are not configured on this server",
+        503,
+        "INTEGRATION_NOT_CONFIGURED"
+      );
+    }
+
     logger.info("Generating OAuth connect URL", { userId, provider });
 
     const { url } = await generateOAuthUrl(corsair, provider, {
@@ -48,10 +60,33 @@ export class OAuthService {
 
     await this.upsertIntegration(userId, provider);
 
-    // Invalidate cached Corsair connection status so the next GET /api/integrations call receives fresh state
-    new CorsairService().clearConnectionStatusCache(userId);
+    // Clear cached Corsair status and any prior reconnect-required flag so the
+    // next GET /api/integrations call immediately reflects the new connection.
+    this.corsairService.clearReconnectRequired(userId, provider);
 
-    logger.info("OAuth callback completed", { userId, provider });
+    let hasRefreshToken: boolean | null = null;
+    try {
+      const tenant = corsair.withTenant(userId) as Record<string, any>;
+      const getRefresh = tenant[provider]?.keys?.get_refresh_token;
+      if (typeof getRefresh === "function") {
+        hasRefreshToken = Boolean(await getRefresh());
+      }
+    } catch {
+      hasRefreshToken = null;
+    }
+
+    if (hasRefreshToken === false) {
+      logger.warn("OAuth callback completed without persisted refresh token", {
+        userId,
+        provider,
+      });
+    }
+
+    logger.info("OAuth callback completed", {
+      userId,
+      provider,
+      hasRefreshToken,
+    });
 
     return { provider };
   }

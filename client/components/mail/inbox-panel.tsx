@@ -37,49 +37,56 @@ function InboxPanelComponent({
   onSelect,
 }: InboxPanelProps) {
   return (
-    <div className="divide-y divide-white/5">
+    <div className="divide-y divide-border/70">
       {emails.map((email) => {
         const active = email.id === selectedId;
 
         return (
           <button
             key={email.id}
+            type="button"
             onClick={() => onSelect(email)}
-            className={`flex w-full flex-col gap-1 px-4 py-3 text-left transition ${
-              active ? "bg-white/[0.06]" : "hover:bg-white/[0.03]"
+            aria-current={active ? "true" : undefined}
+            className={`flex w-full flex-col gap-1 px-4 py-3.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset ${
+              active
+                ? "border-l-2 border-l-emerald-400 bg-emerald-500/10"
+                : "hover:bg-muted/40"
             }`}
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2">
                 {!email.isRead && (
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-blue-400" />
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full bg-emerald-400"
+                    aria-label="Unread"
+                  />
                 )}
 
                 <span
                   className={`truncate text-sm ${
                     email.isRead
-                      ? "text-zinc-400"
-                      : "font-semibold text-white"
+                      ? "text-muted-foreground"
+                      : "font-semibold text-foreground"
                   }`}
                 >
                   {senderName(email.from)}
                 </span>
               </div>
 
-              <span className="shrink-0 text-xs text-zinc-500">
+              <span className="shrink-0 text-xs text-muted-foreground">
                 {formatDate(email.receivedAt)}
               </span>
             </div>
 
             <span
               className={`truncate text-sm ${
-                email.isRead ? "text-zinc-400" : "text-white"
+                email.isRead ? "text-foreground/80" : "font-medium text-foreground"
               }`}
             >
               {email.subject || "(no subject)"}
             </span>
 
-            <span className="truncate text-xs text-zinc-500">
+            <span className="truncate text-xs text-muted-foreground">
               {email.snippet}
             </span>
           </button>

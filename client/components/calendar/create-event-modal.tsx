@@ -1,11 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { X, Loader2 } from "lucide-react";
 
 import { createEvent, inviteAttendees } from "@/lib/api/calendar";
 import { ApiError } from "@/lib/api/client";
 import type { CreateEventInput } from "@/types/calendar";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { StatusBanner } from "@/components/ui/status-banner";
 
 interface CreateEventModalProps {
   defaultStart: string;
@@ -50,11 +55,22 @@ export function CreateEventModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !saving) {
+        onClose();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose, saving]);
+
   function update(field: keyof FormState, value: string) {
     setForm((prev) => ({ ...prev, [field]: value }));
   }
 
-  async function handleSubmit() {
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
     if (form.title.trim().length === 0) {
       setError("Title is required.");
       return;
@@ -114,106 +130,124 @@ export function CreateEventModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#111111] shadow-xl">
-        <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
-          <h2 className="text-lg font-semibold text-white">New Event</h2>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+      role="presentation"
+      onClick={() => !saving && onClose()}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="New Event"
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-popover shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-border px-6 py-4">
+          <h2 className="text-lg font-semibold text-foreground">New Event</h2>
 
-          <button
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
             onClick={onClose}
             disabled={saving}
-            className="text-zinc-500 transition hover:text-white disabled:opacity-50"
             aria-label="Close"
           >
-            <X className="h-5 w-5" />
-          </button>
+            <X className="h-4 w-4" />
+          </Button>
         </div>
 
-        <div className="space-y-3 p-6">
-          {error && (
-            <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-              {error}
-            </div>
-          )}
+        <form onSubmit={handleSubmit}>
+          <div className="space-y-4 p-6">
+            {error && <StatusBanner tone="error">{error}</StatusBanner>}
 
-          <input
-            value={form.title}
-            onChange={(event) => update("title", event.target.value)}
-            placeholder="Event title"
-            disabled={saving}
-            className="w-full rounded-lg border border-white/10 bg-black px-4 py-3 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-white/20 disabled:opacity-50"
-          />
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-xs text-zinc-500">
-                Start
-              </label>
-              <input
-                type="datetime-local"
-                value={form.start}
-                onChange={(event) => update("start", event.target.value)}
+            <div className="space-y-1.5">
+              <Label htmlFor="google-event-title">Event title</Label>
+              <Input
+                id="google-event-title"
+                value={form.title}
+                onChange={(event) => update("title", event.target.value)}
+                placeholder="Event title"
                 disabled={saving}
-                className="w-full rounded-lg border border-white/10 bg-black px-3 py-2.5 text-sm text-white outline-none focus:border-white/20 disabled:opacity-50"
+                autoFocus
               />
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs text-zinc-500">End</label>
-              <input
-                type="datetime-local"
-                value={form.end}
-                onChange={(event) => update("end", event.target.value)}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="google-event-start">Start</Label>
+                <Input
+                  id="google-event-start"
+                  type="datetime-local"
+                  value={form.start}
+                  onChange={(event) => update("start", event.target.value)}
+                  disabled={saving}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="google-event-end">End</Label>
+                <Input
+                  id="google-event-end"
+                  type="datetime-local"
+                  value={form.end}
+                  onChange={(event) => update("end", event.target.value)}
+                  disabled={saving}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="google-event-location">Location</Label>
+              <Input
+                id="google-event-location"
+                value={form.location}
+                onChange={(event) => update("location", event.target.value)}
+                placeholder="Location (optional)"
                 disabled={saving}
-                className="w-full rounded-lg border border-white/10 bg-black px-3 py-2.5 text-sm text-white outline-none focus:border-white/20 disabled:opacity-50"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="google-event-attendees">Attendees</Label>
+              <Input
+                id="google-event-attendees"
+                value={form.attendees}
+                onChange={(event) => update("attendees", event.target.value)}
+                placeholder="Attendees (comma separated emails)"
+                disabled={saving}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="google-event-desc">Description</Label>
+              <Textarea
+                id="google-event-desc"
+                value={form.description}
+                onChange={(event) => update("description", event.target.value)}
+                placeholder="Description (optional)"
+                rows={3}
+                disabled={saving}
               />
             </div>
           </div>
 
-          <input
-            value={form.location}
-            onChange={(event) => update("location", event.target.value)}
-            placeholder="Location (optional)"
-            disabled={saving}
-            className="w-full rounded-lg border border-white/10 bg-black px-4 py-3 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-white/20 disabled:opacity-50"
-          />
+          <div className="flex items-center justify-end gap-2.5 border-t border-border px-6 py-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={saving}
+            >
+              Cancel
+            </Button>
 
-          <input
-            value={form.attendees}
-            onChange={(event) => update("attendees", event.target.value)}
-            placeholder="Attendees (comma separated emails)"
-            disabled={saving}
-            className="w-full rounded-lg border border-white/10 bg-black px-4 py-3 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-white/20 disabled:opacity-50"
-          />
-
-          <textarea
-            value={form.description}
-            onChange={(event) => update("description", event.target.value)}
-            placeholder="Description (optional)"
-            rows={4}
-            disabled={saving}
-            className="w-full resize-none rounded-lg border border-white/10 bg-black px-4 py-3 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-white/20 disabled:opacity-50"
-          />
-        </div>
-
-        <div className="flex items-center justify-end gap-3 border-t border-white/10 px-6 py-4">
-          <button
-            onClick={onClose}
-            disabled={saving}
-            className="rounded-lg border border-white/10 px-4 py-2 text-sm transition hover:bg-white/5 disabled:opacity-50"
-          >
-            Cancel
-          </button>
-
-          <button
-            onClick={handleSubmit}
-            disabled={saving}
-            className="flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-medium text-black transition hover:bg-zinc-200 disabled:opacity-50"
-          >
-            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-            {saving ? "Saving..." : "Create Event"}
-          </button>
-        </div>
+            <Button type="submit" disabled={saving}>
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+              {saving ? "Saving..." : "Create Event"}
+            </Button>
+          </div>
+        </form>
       </div>
     </div>
   );

@@ -1,19 +1,33 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import { z } from "zod";
 
+// Never auto-load server/.env inside Vitest or NODE_ENV=test so test suites
+// fail closed rather than silently reading a remote production DATABASE_URL.
+// In local development, load .env.local first so local overrides (such as a
+// local DATABASE_URL) take precedence over .env without modifying .env.
+if (process.env.VITEST !== "true" && process.env.NODE_ENV !== "test") {
+  if (process.env.NODE_ENV !== "production") {
+    dotenv.config({ path: ".env.local" });
+  }
+  dotenv.config();
+}
+
 const envSchema = z.object({
-  GOOGLE_OAUTH_CLIENT_ID: z.string().min(1),
-  GOOGLE_OAUTH_CLIENT_SECRET: z.string().min(1),
-  GOOGLE_OAUTH_REDIRECT_URI: z.string().min(1),
+  GOOGLE_OAUTH_CLIENT_ID: z.string().optional().default(""),
+  GOOGLE_OAUTH_CLIENT_SECRET: z.string().optional().default(""),
+  GOOGLE_OAUTH_REDIRECT_URI: z
+    .string()
+    .optional()
+    .default("http://localhost:8000/api/auth/google/callback"),
   CORSAIR_OAUTH_REDIRECT_URI: z
     .string()
     .min(1)
     .default("http://localhost:8000/api/integrations/callback"),
-  CLOUDINARY_CLOUD_NAME: z.string().min(1),
-  CLOUDINARY_API_KEY: z.string().min(1),
-  CLOUDINARY_API_SECRET: z.string().min(1),
-  RESEND_API_KEY: z.string().min(1),
-  EMAIL_FROM: z.string().min(1),
+  CLOUDINARY_CLOUD_NAME: z.string().optional().default(""),
+  CLOUDINARY_API_KEY: z.string().optional().default(""),
+  CLOUDINARY_API_SECRET: z.string().optional().default(""),
+  RESEND_API_KEY: z.string().optional().default(""),
+  EMAIL_FROM: z.string().optional().default(""),
   JWT_ACCESS_TOKEN_SECRET: z.string().min(1),
   JWT_ACCESS_TOKEN_EXPIRES_IN: z.string().min(1),
   JWT_EMAIL_VARIFICATION_TOKEN_SECRET: z.string().min(1),
@@ -22,13 +36,13 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
   JWT_PASSWORD_RESET_SECRET: z.string().min(1),
   JWT_PASSWORD_RESET_EXPIRES_IN: z.string().min(1),
-  NODE_ENV: z.enum(["development", "production"]).default("development"),
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().default(8000),
   LOGGER_LEVEL: z.enum(["error", "debug", "info"]).optional(),
-  GROQ_API_KEY: z.string().min(1),
-  TAVILY_API_KEY: z.string().min(1),
+  GROQ_API_KEY: z.string().optional().default(""),
+  TAVILY_API_KEY: z.string().optional().default(""),
   OWM_API_KEY: z.string().optional().default(""),
-  CORSAIR_DEV_KEY: z.string().min(1),
+  CORSAIR_DEV_KEY: z.string().optional().default(""),
   CORSAIR_KEK: z.string().min(1),
 
   // Database — previously read via process.env.DATABASE_URL! without
@@ -56,7 +70,7 @@ const envSchema = z.object({
     ),
 });
 
-function createEnv(env: NodeJS.ProcessEnv) {
+export function createEnv(env: NodeJS.ProcessEnv) {
   const safeParseResult = envSchema.safeParse(env);
 
   if (!safeParseResult.success) {
@@ -68,7 +82,7 @@ function createEnv(env: NodeJS.ProcessEnv) {
 
     throw new Error(
       `Invalid or missing environment variables:\n${issues}\n\n` +
-        `Check your .env file against .env.example.`
+        "Check your .env file against .env.example."
     );
   }
 

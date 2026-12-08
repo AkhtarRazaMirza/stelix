@@ -1,4 +1,4 @@
-import { CorsairService } from "./corsair.service.js";
+import { CorsairService, runProviderOperation } from "./corsair.service.js";
 import { IntegrationGuard } from "./integration.guard.js";
 import { NotFoundError } from "../errors/app.errors.js";
 import type {
@@ -141,7 +141,21 @@ function toEventResource(
 }
 
 const CALENDAR_CACHE_TTL_MS = 15_000;
+const MAX_CALENDAR_CACHE_SIZE = 500;
 const upcomingEventsCache = new Map<string, { events: MappedCalendarEvent[]; fetchedAt: number }>();
+
+function pruneUpcomingCache() {
+  const now = Date.now();
+  for (const [key, entry] of upcomingEventsCache.entries()) {
+    if (now - entry.fetchedAt >= CALENDAR_CACHE_TTL_MS) {
+      upcomingEventsCache.delete(key);
+    }
+  }
+  if (upcomingEventsCache.size > MAX_CALENDAR_CACHE_SIZE) {
+    const firstKey = upcomingEventsCache.keys().next().value;
+    if (firstKey !== undefined) upcomingEventsCache.delete(firstKey);
+  }
+}
 
 export class CalendarService {
   constructor(
@@ -168,7 +182,15 @@ export class CalendarService {
     );
 
     const tenant = this.corsairService.resolveTenant(userId);
-    const result = await tenant.googlecalendar.api.events.getMany({});
+    const result = await runProviderOperation(
+      this.corsairService,
+      userId,
+      "googlecalendar",
+      () =>
+        tenant.googlecalendar.api.events.getMany({}) as Promise<{
+          items?: CalendarEvent[];
+        }>
+    );
 
     return (result.items ?? []).map(mapEvent);
   }
@@ -191,14 +213,21 @@ export class CalendarService {
     );
 
     const tenant = this.corsairService.resolveTenant(userId);
-    const result = await tenant.googlecalendar.api.events.getMany({
-      singleEvents: true,
-      orderBy: "startTime",
-      timeMin: new Date().toISOString(),
-      maxResults: limit,
-    });
+    const result = await runProviderOperation(
+      this.corsairService,
+      userId,
+      "googlecalendar",
+      () =>
+        tenant.googlecalendar.api.events.getMany({
+          singleEvents: true,
+          orderBy: "startTime",
+          timeMin: new Date().toISOString(),
+          maxResults: limit,
+        }) as Promise<{ items?: CalendarEvent[] }>
+    );
 
     const events = (result.items ?? []).map(mapEvent);
+    pruneUpcomingCache();
     upcomingEventsCache.set(userId, { events, fetchedAt: Date.now() });
     return events;
   }
@@ -217,12 +246,18 @@ export class CalendarService {
 
     const calendar = this.resolveCalendar(userId);
 
-    const result = (await calendar.events.getMany({
-      singleEvents: true,
-      orderBy: "startTime",
-      maxResults: DEFAULT_PAGE_SIZE,
-      pageToken,
-    })) as EventListResponse;
+    const result = await runProviderOperation(
+      this.corsairService,
+      userId,
+      "googlecalendar",
+      () =>
+        calendar.events.getMany({
+          singleEvents: true,
+          orderBy: "startTime",
+          maxResults: DEFAULT_PAGE_SIZE,
+          pageToken,
+        }) as Promise<EventListResponse>
+    );
 
     return {
       events: (result.items ?? []).map(mapEventSummary),
@@ -245,12 +280,18 @@ export class CalendarService {
 
     const calendar = this.resolveCalendar(userId);
 
-    const result = (await calendar.events.getMany({
-      q: query,
-      singleEvents: true,
-      orderBy: "startTime",
-      maxResults: DEFAULT_PAGE_SIZE,
-    })) as EventListResponse;
+    const result = await runProviderOperation(
+      this.corsairService,
+      userId,
+      "googlecalendar",
+      () =>
+        calendar.events.getMany({
+          q: query,
+          singleEvents: true,
+          orderBy: "startTime",
+          maxResults: DEFAULT_PAGE_SIZE,
+        }) as Promise<EventListResponse>
+    );
 
     return {
       events: (result.items ?? []).map(mapEventSummary),
@@ -272,12 +313,18 @@ export class CalendarService {
 
     const calendar = this.resolveCalendar(userId);
 
-    const result = (await calendar.events.getMany({
-      singleEvents: true,
-      orderBy: "startTime",
-      timeMin: new Date().toISOString(),
-      maxResults: limit,
-    })) as EventListResponse;
+    const result = await runProviderOperation(
+      this.corsairService,
+      userId,
+      "googlecalendar",
+      () =>
+        calendar.events.getMany({
+          singleEvents: true,
+          orderBy: "startTime",
+          timeMin: new Date().toISOString(),
+          maxResults: limit,
+        }) as Promise<EventListResponse>
+    );
 
     return (result.items ?? []).map(mapEventSummary);
   }
@@ -294,9 +341,15 @@ export class CalendarService {
 
     const calendar = this.resolveCalendar(userId);
 
-    const event = (await calendar.events.get({
-      id: eventId,
-    })) as RichCalendarEvent;
+    const event = await runProviderOperation(
+      this.corsairService,
+      userId,
+      "googlecalendar",
+      () =>
+        calendar.events.get({
+          id: eventId,
+        }) as Promise<RichCalendarEvent>
+    );
 
     if (!event.id) {
       throw new NotFoundError("Event not found");
@@ -322,10 +375,16 @@ export class CalendarService {
 
     const calendar = this.resolveCalendar(userId);
 
-    const event = (await calendar.events.create({
-      event: toEventResource(input),
-      sendUpdates: notifyAttendees ? "all" : "none",
-    })) as RichCalendarEvent;
+    const event = await runProviderOperation(
+      this.corsairService,
+      userId,
+      "googlecalendar",
+      () =>
+        calendar.events.create({
+          event: toEventResource(input),
+          sendUpdates: notifyAttendees ? "all" : "none",
+        }) as Promise<RichCalendarEvent>
+    );
 
     return mapEventDetail(event);
   }
@@ -348,11 +407,17 @@ export class CalendarService {
 
     const calendar = this.resolveCalendar(userId);
 
-    const event = (await calendar.events.update({
-      id: eventId,
-      event: toEventResource(fields),
-      sendUpdates: notifyAttendees ? "all" : "none",
-    })) as RichCalendarEvent;
+    const event = await runProviderOperation(
+      this.corsairService,
+      userId,
+      "googlecalendar",
+      () =>
+        calendar.events.update({
+          id: eventId,
+          event: toEventResource(fields),
+          sendUpdates: notifyAttendees ? "all" : "none",
+        }) as Promise<RichCalendarEvent>
+    );
 
     return mapEventDetail(event);
   }
@@ -389,9 +454,15 @@ export class CalendarService {
 
     const calendar = this.resolveCalendar(userId);
 
-    await calendar.events.delete({
-      id: eventId,
-      sendUpdates: "all",
-    });
+    await runProviderOperation(
+      this.corsairService,
+      userId,
+      "googlecalendar",
+      () =>
+        calendar.events.delete({
+          id: eventId,
+          sendUpdates: "all",
+        })
+    );
   }
 }

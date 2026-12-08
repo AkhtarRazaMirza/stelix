@@ -10,7 +10,7 @@ export default function AgentPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto flex h-[calc(100vh-7rem)] max-w-3xl flex-col gap-6">
+      <div className="mx-auto flex h-[calc(100dvh-7.5rem)] min-h-[460px] max-w-3xl flex-col gap-5">
         <PageHeader
           title="Stelix Agent"
           description="Control Gmail and Calendar with natural language."

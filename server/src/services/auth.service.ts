@@ -16,7 +16,7 @@ import {
 import { db } from "../config/db.js";
 import { usersTable } from "../db/schema.js";
 
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { TokenService } from "../config/jwt.js";
 import type { Response } from "express";
@@ -32,7 +32,10 @@ import {
     NotFoundError,
     UnauthorizedError,
     ValidationError,
+    hashDiagnosticId,
+    redactEmail,
 } from "../errors/app.errors.js";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcrypt";
 
 export class AuthService {
@@ -70,6 +73,29 @@ export class AuthService {
         return bcrypt.hash(password, 12);
     }
 
+    private passwordFingerprint(passwordHash?: string | null): string {
+        return createHmac("sha256", env.JWT_PASSWORD_RESET_SECRET)
+            .update(passwordHash ?? "no-password")
+            .digest("hex");
+    }
+
+    private verifyPasswordFingerprint(
+        expectedFp: string,
+        providedFp: unknown
+    ): boolean {
+        if (
+            typeof providedFp !== "string" ||
+            !/^[0-9a-f]{64}$/i.test(providedFp) ||
+            providedFp.length !== expectedFp.length
+        ) {
+            return false;
+        }
+        return timingSafeEqual(
+            Buffer.from(expectedFp, "utf8"),
+            Buffer.from(providedFp.toLowerCase(), "utf8")
+        );
+    }
+
     private async verifyPassword(
         password: string,
         hash: string
@@ -100,20 +126,38 @@ export class AuthService {
         res: Response,
         accessToken: string,
     ) {
+        const cookieOptions = this.getCookieOptions(60 * 60 * 24 * 7);
+        // Clear any stale host-only cookie on the API origin when issuing a
+        // shared-domain cookie so browsers never send duplicate accessToken
+        // cookies (where cookie-parser would pick the older first cookie).
+        if (cookieOptions.domain) {
+            const { domain: _ignored, ...hostOnlyOptions } = baseAuthCookieOptions();
+            res.clearCookie(this.ACCESS_TOKEN_COOKIE_NAME, hostOnlyOptions);
+        }
         // 7 days
         res.cookie(
             this.ACCESS_TOKEN_COOKIE_NAME,
             accessToken,
-            this.getCookieOptions(60 * 60 * 24 * 7)
+            cookieOptions
         );
+        logger.info("Issued auth session cookie", {
+            cookieDomainSet: Boolean(cookieOptions.domain),
+            sameSite: cookieOptions.sameSite,
+            secure: cookieOptions.secure,
+        });
     }
 
     public clearAuthCookies(res: Response) {
         // clearCookie only removes the cookie when its attributes (domain,
-        // path, secure, sameSite) match those used when setting it. Passing
-        // the same base options fixes logout in production, where a bare
-        // clearCookie() previously left the cookie in place.
-        res.clearCookie(this.ACCESS_TOKEN_COOKIE_NAME, baseAuthCookieOptions());
+        // path, secure, sameSite) match those used when setting it. Clearing
+        // both shared-domain and host-only variants ensures logout and session
+        // invalidation always remove legacy cookies too.
+        const base = baseAuthCookieOptions();
+        res.clearCookie(this.ACCESS_TOKEN_COOKIE_NAME, base);
+        if (base.domain) {
+            const { domain: _ignored, ...hostOnlyOptions } = base;
+            res.clearCookie(this.ACCESS_TOKEN_COOKIE_NAME, hostOnlyOptions);
+        }
     }
 
     public async createUserWithEmailPassword(input: CreateUserWithEmailPasswordInput) {
@@ -388,7 +432,8 @@ export class AuthService {
         try {
             const resetToken =
                 this.tokenService.generatePasswordResetToken(
-                    user.id
+                    user.id,
+                    this.passwordFingerprint(user.passwordHash)
                 );
 
             await this.emailService.sendForgotPasswordEmail(
@@ -429,10 +474,34 @@ export class AuthService {
             throw new NotFoundError("User not found");
         }
 
+        if (
+            !this.verifyPasswordFingerprint(
+                this.passwordFingerprint(user.passwordHash),
+                payload.fp
+            )
+        ) {
+            throw new UnauthorizedError(
+                "This password reset link is invalid, expired, or has already been used. Please request a new one."
+            );
+        }
+
         const passwordHash = await this.hashPassword(validatedInput.newPassword);
-        await db.update(usersTable).set({
-            passwordHash: passwordHash
-        }).where(eq(usersTable.id, user.id))
+        const hashCondition =
+            user.passwordHash === null
+                ? isNull(usersTable.passwordHash)
+                : eq(usersTable.passwordHash, user.passwordHash);
+
+        const updatedUsers = await db
+            .update(usersTable)
+            .set({ passwordHash })
+            .where(and(eq(usersTable.id, user.id), hashCondition))
+            .returning({ id: usersTable.id });
+
+        if (updatedUsers.length === 0) {
+            throw new UnauthorizedError(
+                "This password reset link is invalid, expired, or has already been used. Please request a new one."
+            );
+        }
 
         return {
             success: true,
@@ -442,16 +511,31 @@ export class AuthService {
     }
 
     public async loginUserWithGoogle(input: LoginUserWithGoogleInput) {
+        if (!env.GOOGLE_OAUTH_CLIENT_ID?.trim()) {
+            throw new AppError(
+                "Google OAuth is not configured on this server",
+                503,
+                "INTEGRATION_NOT_CONFIGURED"
+            );
+        }
+
         const validatedInput =
             await loginUserWithGoogleInput.parseAsync(
                 input
             );
 
-        const ticket =
-            await googleOAuth2Client.verifyIdToken({
+        let ticket;
+        try {
+            ticket = await googleOAuth2Client.verifyIdToken({
                 idToken: validatedInput.idToken,
                 audience: env.GOOGLE_OAUTH_CLIENT_ID,
             });
+        } catch (verifyError) {
+            logger.warn("Google ID token verification failed", {
+                reason: verifyError instanceof Error ? verifyError.message : "Unknown error",
+            });
+            throw new UnauthorizedError("Invalid or expired Google credential");
+        }
 
         const payload = ticket.getPayload();
 
@@ -459,8 +543,17 @@ export class AuthService {
             throw new UnauthorizedError("Invalid Google account");
         }
 
+        if (payload.email_verified === false) {
+            logger.warn("Rejected unverified Google account sign-in", {
+                subHash: hashDiagnosticId(payload.sub),
+                redactedEmail: redactEmail(payload.email),
+            });
+            throw new UnauthorizedError("Google account email is not verified");
+        }
+
         const normalizedEmail = payload.email.trim().toLowerCase();
         let user = await this.findByEmail(normalizedEmail);
+        const matchedExistingUser = Boolean(user);
 
         if (!user) {
             const [newUser] = await db
@@ -472,6 +565,7 @@ export class AuthService {
                     profileImageUrl:
                         payload.picture,
                     emailVerified: true,
+                    lastLoginAt: new Date(),
                 })
                 .returning();
 
@@ -480,32 +574,37 @@ export class AuthService {
             // Account linking: User registered via Email/Password or previously with Google.
             // Google has cryptographically verified ownership of this email.
             // Safely mark verified and update profile picture if not already set, preserving passwordHash!
+            const nextPicture = user.profileImageUrl ?? payload.picture ?? null;
             await db
                 .update(usersTable)
                 .set({
                     emailVerified: true,
-                    profileImageUrl: user.profileImageUrl ?? payload.picture,
+                    profileImageUrl: nextPicture,
                     lastLoginAt: new Date(),
                 })
                 .where(eq(usersTable.id, user.id));
+            user = {
+                ...user,
+                emailVerified: true,
+                profileImageUrl: nextPicture,
+            };
         }
 
         if (!user) {
             throw new AppError("Failed to create or retrieve Google user", 500, "GOOGLE_AUTH_FAILED");
         }
 
+        logger.info("Google OAuth identity resolved", {
+            subHash: hashDiagnosticId(payload.sub),
+            redactedEmail: redactEmail(normalizedEmail),
+            emailVerified: payload.email_verified ?? null,
+            matchedExistingUser,
+            issuedUserId: user.id,
+        });
+
         const accessToken =
             this.tokenService.generateAccessToken(
                 user.id
-            );
-
-        await db
-            .update(usersTable)
-            .set({
-                lastLoginAt: new Date(),
-            })
-            .where(
-                eq(usersTable.id, user.id)
             );
 
         return {

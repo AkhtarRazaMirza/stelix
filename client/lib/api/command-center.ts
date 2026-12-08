@@ -1,13 +1,19 @@
 import { getInbox, getSentEmails } from "./gmail";
 import { getEventsList } from "./calendar";
 import { getIntegrations } from "./integrations";
+import { isIntegrationAuthError } from "./client";
 import {
   getOrLoadCommandCenterCache,
 } from "./command-center-cache";
 import type { EmailSummary } from "@/types/gmail";
 import type { EventSummary } from "@/types/calendar";
 
-export type SectionStatus = "loading" | "connected" | "not-connected" | "error";
+export type SectionStatus =
+  | "loading"
+  | "connected"
+  | "not-connected"
+  | "reconnect-required"
+  | "error";
 
 export interface CommandCenterMetrics {
   unreadEmails: number;
@@ -68,12 +74,16 @@ function sortUpcoming(events: EventSummary[]): EventSummary[] {
 export async function getCommandCenterData(): Promise<CommandCenterData> {
   const { integrations } = await getIntegrations();
 
-  const gmailConnected = integrations.some(
-    (item) => item.provider === "gmail" && item.connected
+  const gmailItem = integrations.find((item) => item.provider === "gmail");
+  const calendarItem = integrations.find(
+    (item) => item.provider === "googlecalendar"
   );
-  const calendarConnected = integrations.some(
-    (item) => item.provider === "googlecalendar" && item.connected
+  const gmailConnected = Boolean(gmailItem?.connected && !gmailItem?.reconnectRequired);
+  const calendarConnected = Boolean(
+    calendarItem?.connected && !calendarItem?.reconnectRequired
   );
+  const gmailReconnect = Boolean(gmailItem?.reconnectRequired);
+  const calendarReconnect = Boolean(calendarItem?.reconnectRequired);
 
   const [inboxResult, sentResult, eventsResult] = await Promise.allSettled([
     gmailConnected ? getInbox() : Promise.resolve(null),
@@ -86,11 +96,15 @@ export async function getCommandCenterData(): Promise<CommandCenterData> {
       ? inboxResult.value.emails
       : [];
 
-  const inboxStatus: SectionStatus = !gmailConnected
-    ? "not-connected"
-    : inboxResult.status === "rejected"
-      ? "error"
-      : "connected";
+  const inboxStatus: SectionStatus = gmailReconnect
+    ? "reconnect-required"
+    : !gmailConnected
+      ? "not-connected"
+      : inboxResult.status === "rejected"
+        ? isIntegrationAuthError(inboxResult.reason)
+          ? "reconnect-required"
+          : "error"
+        : "connected";
 
   const unreadCount = inboxEmails.filter((email) => !email.isRead).length;
 
@@ -109,11 +123,15 @@ export async function getCommandCenterData(): Promise<CommandCenterData> {
       ? eventsResult.value.events
       : [];
 
-  const calendarStatus: SectionStatus = !calendarConnected
-    ? "not-connected"
-    : eventsResult.status === "rejected"
-      ? "error"
-      : "connected";
+  const calendarStatus: SectionStatus = calendarReconnect
+    ? "reconnect-required"
+    : !calendarConnected
+      ? "not-connected"
+      : eventsResult.status === "rejected"
+        ? isIntegrationAuthError(eventsResult.reason)
+          ? "reconnect-required"
+          : "error"
+        : "connected";
 
   const upcoming = sortUpcoming(calendarEvents);
   const todayCount = calendarEvents.filter((event) =>
@@ -158,6 +176,8 @@ export async function getCommandCenterData(): Promise<CommandCenterData> {
 export interface IntegrationsState {
   gmail: boolean;
   calendar: boolean;
+  gmailReconnectRequired?: boolean;
+  calendarReconnectRequired?: boolean;
 }
 
 export interface InboxSection {
@@ -176,9 +196,17 @@ import { CACHE_TTL_MS } from "./command-center-cache";
 export async function fetchIntegrationsState(): Promise<IntegrationsState> {
   return getOrLoadCommandCenterCache("integrations", CACHE_TTL_MS.integrations, async () => {
     const { integrations } = await getIntegrations();
+    const gmailItem = integrations.find((item) => item.provider === "gmail");
+    const calendarItem = integrations.find(
+      (item) => item.provider === "googlecalendar"
+    );
     return {
-      gmail: integrations.some((item) => item.provider === "gmail" && item.connected),
-      calendar: integrations.some((item) => item.provider === "googlecalendar" && item.connected),
+      gmail: Boolean(gmailItem?.connected && !gmailItem?.reconnectRequired),
+      calendar: Boolean(
+        calendarItem?.connected && !calendarItem?.reconnectRequired
+      ),
+      gmailReconnectRequired: Boolean(gmailItem?.reconnectRequired),
+      calendarReconnectRequired: Boolean(calendarItem?.reconnectRequired),
     };
   });
 }

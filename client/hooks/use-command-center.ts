@@ -9,9 +9,14 @@ import {
   fetchCalendarSection,
   type CommandCenterData,
   type CommandCenterMetrics,
+  type IntegrationsState,
   type SectionStatus,
 } from "@/lib/api/command-center";
-import { invalidateCommandCenterCache } from "@/lib/api/command-center-cache";
+import { isIntegrationAuthError } from "@/lib/api/client";
+import {
+  invalidateCommandCenterCache,
+  registerCommandCenterCacheReset,
+} from "@/lib/api/command-center-cache";
 import type { EmailSummary } from "@/types/gmail";
 import type { EventSummary } from "@/types/calendar";
 
@@ -52,6 +57,10 @@ export interface CommandCenterState {
 // shows cached data immediately and revalidates in the background.
 const CACHE_TTL_MS = 60_000;
 let cache: { data: CommandCenterData; fetchedAt: number } | null = null;
+
+registerCommandCenterCacheReset(() => {
+  cache = null;
+});
 
 const INITIAL_INBOX: InboxState = {
   status: "loading",
@@ -142,78 +151,23 @@ export function useCommandCenter(): CommandCenterState {
     // Accumulate the assembled snapshot for the module cache.
     const snapshot: Partial<CommandCenterData> = {};
 
-    const integrationsPromise = fetchIntegrationsState()
-      .then((state) => {
-        if (!isCurrent()) return state;
-        setIntegrations(state);
-        setIntegrationsReady(true);
-        snapshot.integrations = state;
-        return state;
-      })
-      .catch((err) => {
-        if (isCurrent()) {
-          setIntegrationsReady(true);
-        }
-        throw err;
+    // Fetch integration connection state FIRST so we never issue doomed 404
+    // requests to /api/gmail/* or /api/calendar/* when a service is disconnected.
+    let integrationsState: IntegrationsState;
+    try {
+      integrationsState = await fetchIntegrationsState();
+      if (!isCurrent()) return;
+      setIntegrations({
+        gmail: integrationsState.gmail,
+        calendar: integrationsState.calendar,
       });
-
-    const inboxPromise = fetchInboxSection()
-      .then((data) => {
-        if (!isCurrent()) return data;
-        setInbox({ status: "connected", ...data });
-        snapshot.inbox = { status: "connected", ...data };
-        return data;
-      })
-      .catch((err) => {
-        if (isCurrent()) {
-          setInbox({ status: "error", emails: [], unreadCount: 0 });
-        }
-        throw err;
-      });
-
-    const sentPromise = fetchSentEmails()
-      .then((emails) => {
-        if (!isCurrent()) return emails;
-        setSent({ status: "connected", emails });
-        snapshot.sentEmails = emails;
-        return emails;
-      })
-      .catch((err) => {
-        if (isCurrent()) {
-          setSent({ status: "error", emails: [] });
-        }
-        throw err;
-      });
-
-    const calendarPromise = fetchCalendarSection()
-      .then((data) => {
-        if (!isCurrent()) return data;
-        setCalendar({ status: "connected", ...data });
-        snapshot.calendar = { status: "connected", ...data };
-        return data;
-      })
-      .catch((err) => {
-        if (isCurrent()) {
-          setCalendar({
-            status: "error",
-            events: [],
-            upcoming: [],
-            todayCount: 0,
-          });
-        }
-        throw err;
-      });
-
-    const [integrationsRes] = await Promise.allSettled([
-      integrationsPromise,
-      inboxPromise,
-      sentPromise,
-      calendarPromise,
-    ]);
-
-    if (!isCurrent()) return;
-
-    if (integrationsRes.status === "rejected") {
+      setIntegrationsReady(true);
+      snapshot.integrations = {
+        gmail: integrationsState.gmail,
+        calendar: integrationsState.calendar,
+      };
+    } catch {
+      if (!isCurrent()) return;
       setInbox((prev) => (prev.status === "connected" ? prev : { ...prev, status: "error" }));
       setSent((prev) => (prev.status === "connected" ? prev : { ...prev, status: "error" }));
       setCalendar((prev) => (prev.status === "connected" ? prev : { ...prev, status: "error" }));
@@ -222,29 +176,109 @@ export function useCommandCenter(): CommandCenterState {
       return;
     }
 
-    const integrationsState = snapshot.integrations ?? { gmail: false, calendar: false };
+    const tasks: Promise<unknown>[] = [];
 
-    if (!integrationsState.gmail) {
-      setInbox({ status: "not-connected", emails: [], unreadCount: 0 });
-      setSent({ status: "not-connected", emails: [] });
-      snapshot.inbox = { status: "not-connected", emails: [], unreadCount: 0 };
+    if (integrationsState.gmail) {
+      tasks.push(
+        fetchInboxSection()
+          .then((data) => {
+            if (!isCurrent()) return data;
+            setInbox({ status: "connected", ...data });
+            snapshot.inbox = { status: "connected", ...data };
+            return data;
+          })
+          .catch((err) => {
+            if (isCurrent()) {
+              const reconnect = isIntegrationAuthError(err);
+              if (reconnect) {
+                invalidateCommandCenterCache(["integrations"]);
+                setIntegrations((prev) => ({ ...prev, gmail: false }));
+              }
+              setInbox({
+                status: reconnect ? "reconnect-required" : "error",
+                emails: [],
+                unreadCount: 0,
+              });
+            }
+          }),
+        fetchSentEmails()
+          .then((emails) => {
+            if (!isCurrent()) return emails;
+            setSent({ status: "connected", emails });
+            snapshot.sentEmails = emails;
+            return emails;
+          })
+          .catch((err) => {
+            if (isCurrent()) {
+              const reconnect = isIntegrationAuthError(err);
+              if (reconnect) {
+                invalidateCommandCenterCache(["integrations"]);
+                setIntegrations((prev) => ({ ...prev, gmail: false }));
+              }
+              setSent({
+                status: reconnect ? "reconnect-required" : "error",
+                emails: [],
+              });
+            }
+          })
+      );
+    } else {
+      const gmailStatus: SectionStatus = integrationsState.gmailReconnectRequired
+        ? "reconnect-required"
+        : "not-connected";
+      setInbox({ status: gmailStatus, emails: [], unreadCount: 0 });
+      setSent({ status: gmailStatus, emails: [] });
+      snapshot.inbox = { status: gmailStatus, emails: [], unreadCount: 0 };
       snapshot.sentEmails = [];
     }
 
-    if (!integrationsState.calendar) {
+    if (integrationsState.calendar) {
+      tasks.push(
+        fetchCalendarSection()
+          .then((data) => {
+            if (!isCurrent()) return data;
+            setCalendar({ status: "connected", ...data });
+            snapshot.calendar = { status: "connected", ...data };
+            return data;
+          })
+          .catch((err) => {
+            if (isCurrent()) {
+              const reconnect = isIntegrationAuthError(err);
+              if (reconnect) {
+                invalidateCommandCenterCache(["integrations"]);
+                setIntegrations((prev) => ({ ...prev, calendar: false }));
+              }
+              setCalendar({
+                status: reconnect ? "reconnect-required" : "error",
+                events: [],
+                upcoming: [],
+                todayCount: 0,
+              });
+            }
+          })
+      );
+    } else {
+      const calendarStatus: SectionStatus =
+        integrationsState.calendarReconnectRequired
+          ? "reconnect-required"
+          : "not-connected";
       setCalendar({
-        status: "not-connected",
+        status: calendarStatus,
         events: [],
         upcoming: [],
         todayCount: 0,
       });
       snapshot.calendar = {
-        status: "not-connected",
+        status: calendarStatus,
         events: [],
         upcoming: [],
         todayCount: 0,
       };
     }
+
+    await Promise.allSettled(tasks);
+
+    if (!isCurrent()) return;
 
     setRefreshing(false);
 

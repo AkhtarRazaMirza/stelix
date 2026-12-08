@@ -6,4 +6,5 @@ export interface ChatMessage {
   content: string;
   actions?: AgentAction[];
   error?: boolean;
+  partialSuccess?: boolean;
 }

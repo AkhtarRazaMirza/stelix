@@ -39,7 +39,7 @@ export function AgendaView({ events, onSelectEvent }: AgendaViewProps) {
     <div className="space-y-6">
       {Array.from(groups.entries()).map(([day, dayEvents]) => (
         <div key={day}>
-          <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {day}
           </h3>
 
@@ -47,33 +47,34 @@ export function AgendaView({ events, onSelectEvent }: AgendaViewProps) {
             {dayEvents.map((event) => (
               <button
                 key={event.id}
+                type="button"
                 onClick={() => onSelectEvent(event.id)}
-                className="flex w-full items-center gap-4 rounded-xl border border-white/10 bg-[#111111] p-4 text-left transition hover:border-white/20 hover:bg-white/[0.03]"
+                className="flex w-full flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4 text-left transition hover:border-emerald-500/30 hover:bg-muted/40 sm:flex-nowrap sm:gap-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <div className="w-16 shrink-0 text-sm text-zinc-400">
+                <div className="w-16 shrink-0 text-sm font-medium tabular-nums text-muted-foreground">
                   {timeLabel(event.startTime)}
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-white">
+                  <p className="truncate font-medium text-foreground">
                     {event.title}
                   </p>
                   {event.location && (
-                    <p className="truncate text-xs text-zinc-500">
+                    <p className="truncate text-xs text-muted-foreground">
                       {event.location}
                     </p>
                   )}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-3 text-xs text-zinc-500">
+                <div className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1">
-                    <Clock className="h-3 w-3" />
+                    <Clock className="h-3 w-3" aria-hidden="true" />
                     {timeLabel(event.startTime)} – {timeLabel(event.endTime)}
                   </span>
 
                   {event.attendeeCount > 0 && (
                     <span className="flex items-center gap-1">
-                      <Users className="h-3 w-3" />
+                      <Users className="h-3 w-3" aria-hidden="true" />
                       {event.attendeeCount}
                     </span>
                   )}

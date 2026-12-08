@@ -5,6 +5,10 @@ import { useState } from "react";
 import { ArrowLeft, CheckCircle2, Command, Loader2, Mail } from "lucide-react";
 
 import { forgotPassword, ApiError } from "@/lib/api/auth";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { StatusBanner } from "@/components/ui/status-banner";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -38,65 +42,67 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center bg-[#0A0A0A] px-4 py-8 text-white overflow-hidden">
-      {/* Background ambient lighting */}
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(120,119,198,0.1),rgba(255,255,255,0))]" />
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-8 text-foreground">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(45,106,79,0.16),transparent)]" />
 
-      <div className="relative w-full max-w-[420px] rounded-2xl border border-white/10 bg-[#111111]/90 p-7 sm:p-8 backdrop-blur-xl shadow-2xl shadow-black/80 ring-1 ring-white/5">
-        {/* Subtle top card glow highlight */}
-        <div className="pointer-events-none absolute inset-x-0 -top-px mx-auto h-px w-3/4 bg-gradient-to-r from-transparent via-white/20 to-transparent" />
+      <div className="relative w-full max-w-[420px] rounded-2xl border border-border bg-card/95 p-6 shadow-2xl shadow-black/60 sm:p-8">
+        <div className="pointer-events-none absolute inset-x-0 -top-px mx-auto h-px w-3/4 bg-gradient-to-r from-transparent via-emerald-400/35 to-transparent" />
 
-        {/* Brand header */}
-        <div className="flex items-center gap-2.5 mb-6">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-black shadow-sm ring-1 ring-white/20">
-            <Command className="h-5 w-5" />
-          </div>
-          <span className="text-lg font-semibold tracking-tight text-white">Stelix</span>
+        <div className="mb-6 flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-400/25 bg-primary text-primary-foreground shadow-xs">
+            <Command className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="text-lg font-semibold tracking-tight text-foreground">Stelix</span>
         </div>
 
         {submitted ? (
-          <div className="space-y-5 animate-in fade-in duration-200">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <div className="space-y-5">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-500/25 bg-emerald-500/12 text-emerald-300">
               <CheckCircle2 className="h-6 w-6" />
             </div>
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight text-white">Check your email</h1>
-              <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
-                If an account exists for <span className="font-medium text-zinc-200">{email}</span>, you will receive a secure password reset link shortly.
+              <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                Check your email
+              </h1>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                If an account exists for{" "}
+                <span className="font-medium text-foreground">{email}</span>, you
+                will receive a secure password reset link shortly.
               </p>
             </div>
-            <Link
-              href="/login"
-              className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-white text-sm font-semibold text-black transition hover:bg-zinc-200"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Back to Sign In</span>
-            </Link>
+            <Button asChild size="lg" className="h-11 w-full rounded-xl font-semibold">
+              <Link href="/login">
+                <ArrowLeft className="h-4 w-4" />
+                <span>Back to Sign In</span>
+              </Link>
+            </Button>
           </div>
         ) : (
           <>
             <div className="mb-6">
-              <h1 className="text-2xl font-semibold tracking-tight text-white">Reset password</h1>
-              <p className="mt-1.5 text-sm text-zinc-400">
+              <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                Reset password
+              </h1>
+              <p className="mt-1.5 text-sm text-muted-foreground">
                 Enter your email address and we will send you a password reset link.
               </p>
             </div>
 
             {serverError && (
-              <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-xs font-medium text-red-400 animate-in fade-in duration-200">
-                <span className="mt-0.5 inline-block h-1.5 w-1.5 rounded-full bg-red-400 flex-shrink-0" />
-                <span>{serverError}</span>
-              </div>
+              <StatusBanner tone="error" className="mb-5">
+                {serverError}
+              </StatusBanner>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label htmlFor="email" className="block text-xs font-medium text-zinc-300 mb-1.5">
-                  Email address
-                </label>
+              <div className="space-y-1.5">
+                <Label htmlFor="email">Email address</Label>
                 <div className="group relative">
-                  <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 transition-colors group-focus-within:text-zinc-200" />
-                  <input
+                  <Mail
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-emerald-300"
+                    aria-hidden="true"
+                  />
+                  <Input
                     id="email"
                     type="email"
                     value={email}
@@ -105,31 +111,32 @@ export default function ForgotPasswordPage() {
                     required
                     autoComplete="email"
                     autoCapitalize="none"
-                    className="w-full h-11 rounded-xl border border-white/10 bg-black/60 pl-10 pr-3.5 text-sm text-zinc-100 placeholder:text-zinc-600 transition duration-150 hover:border-white/20 focus:border-white/30 focus:bg-black/90 focus:outline-none focus:ring-1 focus:ring-white/20"
+                    className="h-11 rounded-xl pl-10 pr-3.5"
                   />
                 </div>
               </div>
 
-              <button
+              <Button
                 type="submit"
+                size="lg"
                 disabled={submitting}
-                className="mt-1.5 h-11 w-full rounded-xl bg-white text-black text-sm font-semibold tracking-tight transition-all duration-150 hover:bg-zinc-200 active:scale-[0.99] disabled:opacity-50 disabled:pointer-events-none shadow-md shadow-white/5 flex items-center justify-center gap-2 cursor-pointer"
+                className="mt-1.5 h-11 w-full rounded-xl font-semibold"
               >
                 {submitting ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin text-black" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     <span>Sending link...</span>
                   </>
                 ) : (
                   <span>Send Reset Link</span>
                 )}
-              </button>
+              </Button>
             </form>
 
-            <div className="mt-7 text-center">
+            <div className="mt-6 text-center">
               <Link
                 href="/login"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white transition"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition hover:text-emerald-300"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span>Back to Sign In</span>

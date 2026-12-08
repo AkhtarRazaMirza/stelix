@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
+import { StatCard } from "@/components/ui/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +35,7 @@ import {
 } from "@/components/ui/table";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   EXPENSE_CATEGORIES,
   createExpense,
@@ -57,7 +59,14 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Download, Plus, Trash2, Wallet } from "lucide-react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Download,
+  Plus,
+  Trash2,
+  Wallet,
+} from "lucide-react";
 import { toast } from "sonner";
 
 const PIE_COLORS = [
@@ -93,6 +102,12 @@ export default function FinancePage() {
   const [budgetCategory, setBudgetCategory] = useState<string>("Food & Dining");
   const [budgetLimit, setBudgetLimit] = useState("");
   const [budgetSubmitting, setBudgetSubmitting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    kind: "expense" | "budget";
+    id: string;
+    label: string;
+  } | null>(null);
+  const [deletingTarget, setDeletingTarget] = useState(false);
 
   const loadFinance = useCallback(async (month?: string) => {
     try {
@@ -178,23 +193,23 @@ export default function FinancePage() {
     }
   }
 
-  async function handleDeleteExpense(id: string) {
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setDeletingTarget(true);
     try {
-      await deleteExpense(id);
-      toast.success("Entry deleted");
+      if (deleteTarget.kind === "expense") {
+        await deleteExpense(deleteTarget.id);
+        toast.success("Entry deleted");
+      } else {
+        await deleteBudget(deleteTarget.id);
+        toast.success("Budget removed");
+      }
+      setDeleteTarget(null);
       await loadFinance(selectedMonth || undefined);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Delete failed");
-    }
-  }
-
-  async function handleDeleteBudget(id: string) {
-    try {
-      await deleteBudget(id);
-      toast.success("Budget removed");
-      await loadFinance(selectedMonth || undefined);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Delete failed");
+    } finally {
+      setDeletingTarget(false);
     }
   }
 
@@ -210,7 +225,9 @@ export default function FinancePage() {
   if (loading) {
     return (
       <AppShell>
-        <LoadingState />
+        <div className="mx-auto max-w-7xl">
+          <LoadingState variant="dashboard" label="Loading Finance & Budgets..." />
+        </div>
       </AppShell>
     );
   }
@@ -218,106 +235,95 @@ export default function FinancePage() {
   if (error || !overview) {
     return (
       <AppShell>
-        <ErrorState
-          title="Could not load finances"
-          description={error || "Unexpected error"}
-          onRetry={() => loadFinance(selectedMonth || undefined)}
-        />
+        <div className="mx-auto max-w-7xl">
+          <ErrorState
+            title="Could not load finances"
+            description={error || "Unexpected error"}
+            onRetry={() => loadFinance(selectedMonth || undefined)}
+          />
+        </div>
       </AppShell>
     );
   }
 
   const currency = overview.currency;
-  const monthOptions = overview.allMonths.includes(overview.activeMonth)
-    ? overview.allMonths
-    : [overview.activeMonth, ...overview.allMonths];
+  const allMonths = overview.allMonths ?? [];
+  const monthOptions = allMonths.includes(overview.activeMonth)
+    ? allMonths
+    : [overview.activeMonth, ...allMonths];
 
   return (
     <AppShell>
-      <div className="space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <PageHeader
-            title="Finance & Budgets"
-            description="Manual income/expense ledger, monthly category budgets, cashflow charts, and CSV export."
-          />
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Select
-              value={overview.activeMonth}
-              onValueChange={setSelectedMonth}
-            >
-              <SelectTrigger
-                aria-label="Select month"
-                className="w-36 border-white/10 bg-[#111111] text-white"
+      <div className="mx-auto max-w-7xl space-y-6">
+        <PageHeader
+          title="Finance & Budgets"
+          description="Manual income/expense ledger, monthly category budgets, cashflow charts, and CSV export."
+          actions={
+            <>
+              <Select
+                value={overview.activeMonth}
+                onValueChange={setSelectedMonth}
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {monthOptions.map((m) => (
-                  <SelectItem key={m} value={m}>
-                    {m}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+                <SelectTrigger aria-label="Select month" className="w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {monthOptions.map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {m}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
-            <Button variant="outline" onClick={handleExportCsv}>
-              <Download className="mr-1.5 h-4 w-4" />
-              Export CSV
-            </Button>
+              <Button variant="outline" onClick={handleExportCsv}>
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Export CSV
+              </Button>
 
-            <Button variant="outline" onClick={() => setBudgetOpen(true)}>
-              <Wallet className="mr-1.5 h-4 w-4" />
-              Set Budget
-            </Button>
+              <Button variant="outline" onClick={() => setBudgetOpen(true)}>
+                <Wallet className="h-4 w-4" aria-hidden="true" />
+                Set Budget
+              </Button>
 
-            <Button onClick={() => setTxOpen(true)}>
-              <Plus className="mr-1.5 h-4 w-4" />
-              Log Entry
-            </Button>
-          </div>
-        </div>
+              <Button onClick={() => setTxOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Log Entry
+              </Button>
+            </>
+          }
+        />
 
         {/* Summary KPI Strip */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Card className="p-5">
-            <p className="text-xs text-zinc-400">
-              Income ({overview.activeMonth})
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-emerald-400">
-              {formatCurrency(overview.monthlyIncome, currency)}
-            </p>
-          </Card>
-
-          <Card className="p-5">
-            <p className="text-xs text-zinc-400">
-              Expenses ({overview.activeMonth})
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-rose-400">
-              {formatCurrency(overview.monthlyExpense, currency)}
-            </p>
-          </Card>
-
-          <Card className="p-5">
-            <p className="text-xs text-zinc-400">Net Cashflow</p>
-            <p
-              className={`mt-1 text-2xl font-semibold ${
-                overview.netCashflow >= 0 ? "text-white" : "text-rose-400"
-              }`}
-            >
-              {formatCurrency(overview.netCashflow, currency)}
-            </p>
-          </Card>
+          <StatCard
+            title={`Income (${overview.activeMonth})`}
+            value={formatCurrency(overview.monthlyIncome, currency)}
+            icon={ArrowUpRight}
+            tone="emerald"
+          />
+          <StatCard
+            title={`Expenses (${overview.activeMonth})`}
+            value={formatCurrency(overview.monthlyExpense, currency)}
+            icon={ArrowDownRight}
+            tone="rose"
+          />
+          <StatCard
+            title="Net Cashflow"
+            value={formatCurrency(overview.netCashflow, currency)}
+            icon={Wallet}
+            tone={overview.netCashflow >= 0 ? "default" : "rose"}
+          />
         </div>
 
         {/* Charts */}
         <div className="grid gap-6 lg:grid-cols-12">
-          <Card className="lg:col-span-5">
-            <h2 className="mb-4 text-lg font-semibold text-white">
+          <Card className="min-w-0 lg:col-span-5">
+            <h2 className="mb-4 text-base font-semibold text-foreground">
               Spending by Category
             </h2>
             {overview.spendingByCategory.length === 0 ? (
-              <p className="py-12 text-center text-sm text-zinc-400">
+              <p className="py-12 text-center text-sm text-muted-foreground">
                 No expenses logged for {overview.activeMonth}.
               </p>
             ) : (
@@ -343,9 +349,10 @@ export default function FinancePage() {
                     </Pie>
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: "#111111",
-                        borderColor: "rgba(255,255,255,0.1)",
-                        color: "#ffffff",
+                        backgroundColor: "#131b17",
+                        borderColor: "rgba(182, 212, 194, 0.18)",
+                        borderRadius: "10px",
+                        color: "#edf3ef",
                       }}
                       formatter={(val) =>
                         formatCurrency(Number(val ?? 0), currency)
@@ -357,26 +364,30 @@ export default function FinancePage() {
             )}
           </Card>
 
-          <Card className="lg:col-span-7">
-            <h2 className="mb-4 text-lg font-semibold text-white">
+          <Card className="min-w-0 lg:col-span-7">
+            <h2 className="mb-4 text-base font-semibold text-foreground">
               Monthly Cashflow
             </h2>
             {overview.cashflowByMonth.length === 0 ? (
-              <p className="py-12 text-center text-sm text-zinc-400">
+              <p className="py-12 text-center text-sm text-muted-foreground">
                 Log income or expenses to compare monthly cashflow trends.
               </p>
             ) : (
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={overview.cashflowByMonth}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                    <XAxis dataKey="month" stroke="#a1a1aa" fontSize={12} />
-                    <YAxis stroke="#a1a1aa" fontSize={12} />
+                  <BarChart
+                    data={overview.cashflowByMonth}
+                    margin={{ top: 8, right: 8, left: -12, bottom: 4 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(182, 212, 194, 0.12)" />
+                    <XAxis dataKey="month" stroke="#9eb0a5" fontSize={12} />
+                    <YAxis stroke="#9eb0a5" fontSize={12} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: "#111111",
-                        borderColor: "rgba(255,255,255,0.1)",
-                        color: "#ffffff",
+                        backgroundColor: "#131b17",
+                        borderColor: "rgba(182, 212, 194, 0.18)",
+                        borderRadius: "10px",
+                        color: "#edf3ef",
                       }}
                       formatter={(val) =>
                         formatCurrency(Number(val ?? 0), currency)
@@ -403,9 +414,9 @@ export default function FinancePage() {
 
         {/* Budgets + Ledger */}
         <div className="grid gap-6 lg:grid-cols-12">
-          <Card className="lg:col-span-5">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-white">
+          <Card className="min-w-0 lg:col-span-5">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-foreground">
                 Monthly Budgets
               </h2>
               <Button
@@ -418,12 +429,12 @@ export default function FinancePage() {
             </div>
 
             {overview.budgets.length === 0 ? (
-              <p className="text-sm text-zinc-400">
+              <p className="text-sm text-muted-foreground">
                 No category budgets configured yet. Set monthly limits to track
                 overspending.
               </p>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {overview.budgets.map((budget) => {
                   const limit = Number(budget.monthlyLimit);
                   const spent = spendingMap.get(budget.category) ?? 0;
@@ -433,38 +444,40 @@ export default function FinancePage() {
                   return (
                     <div
                       key={budget.id}
-                      className="rounded-lg border border-white/10 bg-black/40 p-3.5"
+                      className="rounded-xl border border-border/80 bg-surface-recessed p-3.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-medium text-white">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-foreground">
                             {budget.category}
                           </p>
-                          <p className="text-xs text-zinc-400">
+                          <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
                             {formatCurrency(spent, currency)} of{" "}
                             {formatCurrency(limit, currency)} ({pct}%)
                           </p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex shrink-0 items-center gap-2">
                           {exceeded && (
-                            <Badge
-                              variant="outline"
-                              className="border-red-500/40 bg-red-500/15 text-red-300"
-                            >
-                              Over Budget
-                            </Badge>
+                            <Badge variant="destructive">Over Budget</Badge>
                           )}
                           <button
                             type="button"
-                            onClick={() => handleDeleteBudget(budget.id)}
+                            onClick={() =>
+                              setDeleteTarget({
+                                kind: "budget",
+                                id: budget.id,
+                                label: `${budget.category} monthly budget`,
+                              })
+                            }
                             aria-label={`Delete budget ${budget.category}`}
-                            className="rounded p-1 text-zinc-400 hover:bg-red-500/10 hover:text-red-400"
+                            className="rounded-md p-1.5 text-muted-foreground transition hover:bg-red-500/15 hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </div>
                       <Progress
+                        aria-label={`${budget.category} monthly budget usage`}
                         value={Math.min(100, pct)}
                         className="mt-2.5 h-2"
                       />
@@ -475,21 +488,21 @@ export default function FinancePage() {
             )}
           </Card>
 
-          <Card className="lg:col-span-7 overflow-hidden p-0">
-            <div className="border-b border-white/10 px-6 py-4">
-              <h2 className="text-lg font-semibold text-white">
+          <Card className="min-w-0 overflow-hidden p-0 sm:p-0 lg:col-span-7">
+            <div className="border-b border-border px-5 py-4">
+              <h2 className="text-base font-semibold text-foreground">
                 Transactions ({overview.activeMonth})
               </h2>
             </div>
 
             {overview.expenses.length === 0 ? (
-              <div className="p-6 text-sm text-zinc-400">
+              <div className="p-6 text-sm text-muted-foreground">
                 No entries recorded for this month.
               </div>
             ) : (
               <Table>
                 <TableHeader>
-                  <TableRow className="border-white/10 hover:bg-transparent">
+                  <TableRow className="hover:bg-transparent">
                     <TableHead>Date</TableHead>
                     <TableHead>Category</TableHead>
                     <TableHead>Note</TableHead>
@@ -499,18 +512,18 @@ export default function FinancePage() {
                 </TableHeader>
                 <TableBody>
                   {overview.expenses.map((entry) => (
-                    <TableRow key={entry.id} className="border-white/10">
-                      <TableCell className="text-zinc-300">
+                    <TableRow key={entry.id}>
+                      <TableCell className="tabular-nums text-muted-foreground">
                         {entry.date}
                       </TableCell>
-                      <TableCell className="text-white">
+                      <TableCell className="font-medium text-foreground">
                         {entry.category}
                       </TableCell>
-                      <TableCell className="max-w-[200px] truncate text-zinc-400">
+                      <TableCell className="max-w-[200px] truncate text-muted-foreground">
                         {entry.note || "—"}
                       </TableCell>
                       <TableCell
-                        className={`text-right font-medium ${
+                        className={`text-right font-medium tabular-nums ${
                           entry.type === "income"
                             ? "text-emerald-400"
                             : "text-rose-400"
@@ -522,9 +535,15 @@ export default function FinancePage() {
                       <TableCell className="text-right">
                         <button
                           type="button"
-                          onClick={() => handleDeleteExpense(entry.id)}
+                          onClick={() =>
+                            setDeleteTarget({
+                              kind: "expense",
+                              id: entry.id,
+                              label: `${entry.category} (${formatCurrency(entry.amount, currency)})`,
+                            })
+                          }
                           aria-label={`Delete ${entry.category} entry`}
-                          className="rounded p-1 text-zinc-400 hover:bg-red-500/10 hover:text-red-400"
+                          className="rounded-md p-1.5 text-muted-foreground transition hover:bg-red-500/15 hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -540,22 +559,26 @@ export default function FinancePage() {
 
       {/* Add Transaction Modal */}
       <Dialog open={txOpen} onOpenChange={setTxOpen}>
-        <DialogContent className="border-white/10 bg-[#111111] text-white sm:max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Log Financial Entry</DialogTitle>
-            <DialogDescription className="text-zinc-400">
+            <DialogDescription>
               Manual income or expense tracking in {currency}.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleAddTransaction} className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>Type</Label>
+                <Label htmlFor="tx-type">Type</Label>
                 <Select
                   value={txType}
                   onValueChange={(v) => setTxType(v as "expense" | "income")}
                 >
-                  <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                  <SelectTrigger
+                    id="tx-type"
+                    aria-label="Entry type"
+                    className="w-full"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -576,16 +599,19 @@ export default function FinancePage() {
                   value={txAmount}
                   onChange={(e) => setTxAmount(e.target.value)}
                   placeholder="450"
-                  className="border-white/10 bg-black text-white"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>Category</Label>
+                <Label htmlFor="tx-category">Category</Label>
                 <Select value={txCategory} onValueChange={setTxCategory}>
-                  <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                  <SelectTrigger
+                    id="tx-category"
+                    aria-label="Entry category"
+                    className="w-full"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -606,7 +632,6 @@ export default function FinancePage() {
                   type="date"
                   value={txDate}
                   onChange={(e) => setTxDate(e.target.value)}
-                  className="border-white/10 bg-black text-white"
                 />
               </div>
             </div>
@@ -618,7 +643,6 @@ export default function FinancePage() {
                 value={txNote}
                 onChange={(e) => setTxNote(e.target.value)}
                 placeholder="Lunch, AWS bill, consulting invoice..."
-                className="border-white/10 bg-black text-white"
               />
             </div>
 
@@ -640,18 +664,22 @@ export default function FinancePage() {
 
       {/* Budget Modal */}
       <Dialog open={budgetOpen} onOpenChange={setBudgetOpen}>
-        <DialogContent className="border-white/10 bg-[#111111] text-white sm:max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Configure Monthly Budget</DialogTitle>
-            <DialogDescription className="text-zinc-400">
+            <DialogDescription>
               Set a monthly spending threshold per category.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSaveBudget} className="space-y-4">
             <div className="space-y-1.5">
-              <Label>Category</Label>
+              <Label htmlFor="budget-category">Category</Label>
               <Select value={budgetCategory} onValueChange={setBudgetCategory}>
-                <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                <SelectTrigger
+                  id="budget-category"
+                  aria-label="Budget category"
+                  className="w-full"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -675,7 +703,6 @@ export default function FinancePage() {
                 value={budgetLimit}
                 onChange={(e) => setBudgetLimit(e.target.value)}
                 placeholder="8000"
-                className="border-white/10 bg-black text-white"
               />
             </div>
 
@@ -694,6 +721,28 @@ export default function FinancePage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title={
+          deleteTarget?.kind === "budget"
+            ? "Delete monthly budget"
+            : "Delete ledger entry"
+        }
+        description={
+          deleteTarget
+            ? `Remove "${deleteTarget.label}"? Your totals and charts will recalculate immediately.`
+            : ""
+        }
+        confirmLabel={
+          deleteTarget?.kind === "budget" ? "Delete Budget" : "Delete Entry"
+        }
+        loading={deletingTarget}
+        onConfirm={handleConfirmDelete}
+      />
     </AppShell>
   );
 }

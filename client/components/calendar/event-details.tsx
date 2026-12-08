@@ -17,13 +17,15 @@ import {
 import { deleteEvent, updateEvent } from "@/lib/api/calendar";
 import { ApiError } from "@/lib/api/client";
 import type { CalendarAttendee, EventDetail } from "@/types/calendar";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { StatusBanner } from "@/components/ui/status-banner";
 
 interface EventDetailsProps {
   event: EventDetail;
   onClose: () => void;
   onReschedule: (event: EventDetail) => void;
   onDeleted: () => void;
-  /** Called after the guest list changes, so the parent can refresh lists. */
   onUpdated?: (event: EventDetail) => void;
 }
 
@@ -91,9 +93,6 @@ export function EventDetails({
     }
   }
 
-  // Persists a new guest list via the existing updateEvent API. The backend
-  // replaces the full attendee set, so we always send the complete list and
-  // notify everyone of the change.
   async function persistAttendees(emails: string[]) {
     setSavingAttendees(true);
     setError("");
@@ -142,73 +141,72 @@ export function EventDetails({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-start justify-between gap-4 border-b border-white/10 p-5">
-        <h2 className="text-lg font-semibold text-white">{event.title}</h2>
+      <div className="flex items-start justify-between gap-4 border-b border-border p-5">
+        <h2 className="text-lg font-semibold text-foreground">{event.title}</h2>
 
-        <button
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
           onClick={onClose}
-          className="text-zinc-500 transition hover:text-white"
           aria-label="Close"
         >
-          <X className="h-5 w-5" />
-        </button>
+          <X className="h-4 w-4" />
+        </Button>
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-5 text-sm">
-        {error && (
-          <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-red-400">
-            {error}
-          </div>
-        )}
+        {error && <StatusBanner tone="error">{error}</StatusBanner>}
 
-        <div className="flex items-start gap-3 text-zinc-300">
-          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
-          {formatRange(event.startTime, event.endTime)}
+        <div className="flex items-start gap-3 text-foreground/90">
+          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span>{formatRange(event.startTime, event.endTime)}</span>
         </div>
 
         {event.location && (
-          <div className="flex items-start gap-3 text-zinc-300">
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
-            {event.location}
+          <div className="flex items-start gap-3 text-foreground/90">
+            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span>{event.location}</span>
           </div>
         )}
 
         {event.description && (
-          <p className="whitespace-pre-wrap text-zinc-400">
+          <p className="whitespace-pre-wrap text-muted-foreground">
             {event.description}
           </p>
         )}
 
         <div>
-          <div className="mb-2 flex items-center gap-2 text-zinc-300">
-            <Users className="h-4 w-4 text-zinc-500" />
-            Attendees ({attendees.length})
+          <div className="mb-2 flex items-center gap-2 text-foreground/90">
+            <Users className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <span>Attendees ({attendees.length})</span>
             {savingAttendees && (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-500" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
             )}
           </div>
 
           {attendees.length > 0 && (
-            <ul className="space-y-1">
+            <ul className="space-y-1.5">
               {attendees.map((attendee) => (
                 <li
                   key={attendee.email}
-                  className="group flex items-center justify-between gap-2 text-zinc-400"
+                  className="flex items-center justify-between gap-2 text-muted-foreground"
                 >
                   <span className="truncate">
                     {attendee.displayName || attendee.email}
                   </span>
 
                   <span className="flex shrink-0 items-center gap-2">
-                    <span className="text-xs text-zinc-500">
+                    <span className="text-xs text-muted-foreground">
                       {attendee.responseStatus}
                     </span>
                     {!attendee.organizer && (
                       <button
+                        type="button"
                         onClick={() => handleRemoveAttendee(attendee.email)}
                         disabled={savingAttendees}
                         aria-label={`Remove ${attendee.email}`}
-                        className="text-zinc-600 transition hover:text-red-400 disabled:opacity-50"
+                        className="rounded p-1 text-muted-foreground transition hover:bg-red-500/15 hover:text-red-300 disabled:opacity-50"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -219,11 +217,11 @@ export function EventDetails({
             </ul>
           )}
 
-          <div className="mt-2 flex items-center gap-2">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-500">
-              <UserPlus className="h-4 w-4" />
+          <div className="mt-3 flex items-center gap-2">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-recessed text-muted-foreground">
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
             </span>
-            <input
+            <Input
               type="email"
               value={newAttendee}
               onChange={(e) => setNewAttendee(e.target.value)}
@@ -236,17 +234,19 @@ export function EventDetails({
               placeholder="Add attendee by email"
               disabled={savingAttendees}
               aria-label="Add attendee by email"
-              className="h-9 flex-1 rounded-lg border border-white/10 bg-black px-3 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-white/20 disabled:opacity-50"
+              className="flex-1"
             />
-            <button
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
               onClick={() => void handleAddAttendee()}
               disabled={savingAttendees || newAttendee.trim().length === 0}
               aria-label="Add attendee"
-              className="flex h-9 items-center gap-1.5 rounded-lg border border-white/10 px-3 text-sm text-zinc-300 transition hover:bg-white/5 disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               Add
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -254,34 +254,38 @@ export function EventDetails({
           <a
             href={event.htmlLink}
             target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 text-sm text-blue-400 hover:underline"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-sm font-medium text-emerald-300 hover:underline"
           >
             Open in Google Calendar
-            <ExternalLink className="h-3 w-3" />
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
           </a>
         )}
       </div>
 
-      <div className="flex items-center gap-2 border-t border-white/10 p-4">
+      <div className="flex flex-wrap items-center gap-2 border-t border-border p-4">
         {confirmingDelete ? (
           <>
-            <span className="mr-auto text-sm text-zinc-400">
+            <span className="mr-auto text-sm text-muted-foreground">
               Delete this event?
             </span>
 
-            <button
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
               onClick={() => setConfirmingDelete(false)}
               disabled={deleting}
-              className="rounded-lg border border-white/10 px-3 py-2 text-sm transition hover:bg-white/5 disabled:opacity-50"
             >
               Cancel
-            </button>
+            </Button>
 
-            <button
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
               onClick={handleDelete}
               disabled={deleting}
-              className="flex items-center gap-2 rounded-lg border border-red-500/30 px-3 py-2 text-sm text-red-400 transition hover:bg-red-500/10 disabled:opacity-50"
             >
               {deleting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -289,26 +293,30 @@ export function EventDetails({
                 <Trash2 className="h-4 w-4" />
               )}
               Confirm Delete
-            </button>
+            </Button>
           </>
         ) : (
           <>
-            <button
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
               onClick={() => onReschedule(event)}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm transition hover:bg-white/5"
             >
-              <CalendarClock className="h-4 w-4" />
+              <CalendarClock className="h-4 w-4" aria-hidden="true" />
               Reschedule
-            </button>
+            </Button>
 
-            <button
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
               onClick={() => setConfirmingDelete(true)}
               disabled={deleting}
-              className="flex items-center gap-2 rounded-lg border border-red-500/30 px-3 py-2 text-sm text-red-400 transition hover:bg-red-500/10 disabled:opacity-50"
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
               Delete
-            </button>
+            </Button>
           </>
         )}
       </div>

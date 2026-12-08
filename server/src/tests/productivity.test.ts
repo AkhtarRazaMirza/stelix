@@ -1,9 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import jwt from "jsonwebtoken";
 import { db } from "../config/db.js";
-import { usersTable } from "../db/schema.js";
-import { ConflictError, NotFoundError } from "../errors/app.errors.js";
+import {
+  corsairAccounts,
+  corsairIntegrations,
+  usersTable,
+} from "../db/schema.js";
+import { ConflictError, NotFoundError, ValidationError } from "../errors/app.errors.js";
 import { ProductivityRepository } from "../repositories/productivity/productivity.repository.js";
 import { ProductivityService } from "../services/productivity/productivity.service.js";
 import { WeatherService } from "../services/productivity/weather.service.js";
@@ -21,6 +25,7 @@ import type { EmailService } from "../services/email.service.js";
 import type { CalendarService } from "../services/calendar.service.js";
 import type { GmailService } from "../services/gmail.service.js";
 import type { IntegrationRepository } from "../repositories/integration.repository.js";
+import { assertSafeTestDatabaseUrl } from "../config/test-db-guard.js";
 import { env } from "../env.js";
 
 const USER_A = "aaaaaaaa-1111-4111-8111-111111111111";
@@ -143,6 +148,7 @@ describe("Productivity Services, PostgreSQL Constraints & Tenant Isolation", () 
   );
 
   beforeAll(async () => {
+    assertSafeTestDatabaseUrl(process.env.DATABASE_URL, process.env.NODE_ENV);
     await db.delete(usersTable).where(inArray(usersTable.id, [USER_A, USER_B]));
   });
 
@@ -155,6 +161,7 @@ describe("Productivity Services, PostgreSQL Constraints & Tenant Isolation", () 
   });
 
   afterAll(async () => {
+    assertSafeTestDatabaseUrl(process.env.DATABASE_URL, process.env.NODE_ENV);
     await db.delete(usersTable).where(inArray(usersTable.id, [USER_A, USER_B]));
   });
 
@@ -200,10 +207,29 @@ describe("Productivity Services, PostgreSQL Constraints & Tenant Isolation", () 
     });
     expect(started.status).toBe("running");
     expect(started.targetEndAt).not.toBeNull();
+    expect(Number.isFinite(started.remainingSeconds)).toBe(true);
+    expect(started.remainingSeconds).toBeGreaterThan(0);
 
     const paused = await service.updatePomodoroState(USER_A, { action: "pause" });
     expect(paused.status).toBe("paused");
     expect(paused.remainingSecondsOnPause).toBeGreaterThan(0);
+    expect(paused.remainingSeconds).toBe(paused.remainingSecondsOnPause);
+
+    const switched = await service.updatePomodoroState(USER_A, {
+      action: "switch_mode",
+      mode: "short_break",
+      durationSeconds: 300,
+    });
+    expect(switched.status).toBe("idle");
+    expect(switched.remainingSeconds).toBe(300);
+
+    const resetBack = await service.updatePomodoroState(USER_A, {
+      action: "reset",
+      mode: "work",
+      durationSeconds: 1500,
+    });
+    expect(resetBack.status).toBe("idle");
+    expect(resetBack.remainingSeconds).toBe(1500);
 
     const firstDone = await service.completePomodoroSession(USER_A, {
       mode: "work",
@@ -212,6 +238,9 @@ describe("Productivity Services, PostgreSQL Constraints & Tenant Isolation", () 
       idempotencyKey: "idem-pomo-1",
     });
     expect(firstDone.duplicate).toBe(false);
+    expect(firstDone.state.mode).toBe("short_break");
+    expect(Number.isFinite(firstDone.state.remainingSeconds)).toBe(true);
+    expect(firstDone.state.remainingSeconds).toBeGreaterThan(0);
 
     const retryDone = await service.completePomodoroSession(USER_A, {
       mode: "work",
@@ -220,9 +249,22 @@ describe("Productivity Services, PostgreSQL Constraints & Tenant Isolation", () 
       idempotencyKey: "idem-pomo-1",
     });
     expect(retryDone.duplicate).toBe(true);
+    expect(Number.isFinite(retryDone.state.remainingSeconds)).toBe(true);
+
+    const breakDone = await service.completePomodoroSession(USER_A, {
+      mode: "short_break",
+      durationSeconds: 300,
+      label: "Short Break",
+      autoSwitch: false,
+    });
+    expect(breakDone.duplicate).toBe(false);
+    expect(breakDone.state.mode).toBe("work");
+    expect(breakDone.state.status).toBe("idle");
+    expect(breakDone.state.remainingSeconds).toBe(1500);
 
     const overview = await service.getPomodoroOverview(USER_A);
-    expect(overview.sessions).toHaveLength(1);
+    expect(overview.sessions).toHaveLength(2);
+    expect(overview.state.remainingSeconds).toBe(1500);
   });
 
   it("enforces unique normalized bookmark URLs per user while allowing across users", async () => {
@@ -328,6 +370,100 @@ describe("Productivity Services, PostgreSQL Constraints & Tenant Isolation", () 
     const summary = await summaryTool.execute(USER_A, { range: "today" });
     expect(summary.status).toBe("success");
     expect((summary.data.tasks as { total: number }).total).toBe(1);
+  });
+
+  it("blocks cross-tenant taskId/plannerEventId linking, inverted planner updates, archived habit inflation, and deletes Corsair accounts on account deletion", async () => {
+    const taskA = await service.createTask(USER_A, {
+      title: "Alpha Secret Task",
+      description: "",
+      notes: "",
+      status: "todo",
+      priority: "high",
+      category: "Work",
+      tags: [],
+      deadline: null,
+      recurrence: "none",
+    });
+
+    const eventA = await service.createPlannerEvent(USER_A, {
+      title: "Alpha Block",
+      description: "",
+      location: "",
+      startAt: "2026-12-04T10:00:00.000Z",
+      endAt: "2026-12-04T11:00:00.000Z",
+      category: "Personal",
+      allDay: false,
+      taskId: taskA.id,
+    });
+
+    // User B cannot attach User A's taskId or plannerEventId to Pomodoro, Planner, or Notes
+    await expect(
+      service.updatePomodoroState(USER_B, { action: "set_meta", taskId: taskA.id })
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      service.createPlannerEvent(USER_B, {
+        title: "Probe",
+        description: "",
+        location: "",
+        startAt: "2026-12-04T12:00:00.000Z",
+        endAt: "2026-12-04T13:00:00.000Z",
+        category: "Personal",
+        allDay: false,
+        taskId: taskA.id,
+      })
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      service.createNote(USER_B, {
+        kind: "note",
+        title: "Probe",
+        content: "Probe",
+        plannerEventId: eventA.id,
+      })
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    // Inverted planner update (endAt < startAt) rejected with ValidationError
+    await expect(
+      service.updatePlannerEvent(USER_A, eventA.id, {
+        endAt: "2026-12-04T09:00:00.000Z",
+      })
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    // Archiving a habit logged today must exclude it from dashboard completedToday
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const habit = await service.createHabit(USER_A, {
+      name: "Temporary Habit",
+      description: "",
+      color: "emerald",
+      weeklyGoal: 7,
+    });
+    await service.toggleHabitLog(USER_A, habit.id, todayStr);
+    await service.updateHabit(USER_A, habit.id, { archived: true });
+    const dash = await service.getUnifiedDashboard(USER_A, { range: "today" });
+    expect(dash.habits.activeCount).toBe(0);
+    expect(dash.habits.completedToday).toBe(0);
+
+    // Account deletion cleans up corsair_accounts as well as user row
+    const integId = "test-integ-cleanup";
+    await db
+      .insert(corsairIntegrations)
+      .values({ id: integId, name: "gmail-test-cleanup" })
+      .onConflictDoNothing();
+    await db
+      .insert(corsairAccounts)
+      .values({
+        id: "test-acct-cleanup-a",
+        tenantId: USER_A,
+        integrationId: integId,
+      })
+      .onConflictDoNothing();
+
+    await service.deleteAccount(USER_A);
+
+    const remainingAccounts = await db
+      .select()
+      .from(corsairAccounts)
+      .where(eq(corsairAccounts.tenantId, USER_A));
+    expect(remainingAccounts).toHaveLength(0);
   });
 });
 

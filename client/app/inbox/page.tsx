@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { AppShell } from "@/components/layout/app-shell";
@@ -8,89 +8,99 @@ import { PageHeader } from "@/components/ui/page-header";
 import { LoadingState } from "@/components/ui/loading-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
+import { Button } from "@/components/ui/button";
 
 import { EmailList } from "@/components/email/email-list";
 
 import { getEmails } from "@/lib/api/email";
+import { isIntegrationAuthError } from "@/lib/api/client";
 import { getIntegrations } from "@/lib/api/integrations";
 import { Email } from "@/types/email";
+import { Mail, ArrowRight } from "lucide-react";
 
 export default function InboxPage() {
   const router = useRouter();
 
-  const [emails, setEmails] =
-    useState<Email[]>([]);
+  const [emails, setEmails] = useState<Email[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<unknown>(null);
+  const [notConnected, setNotConnected] = useState(false);
 
-  const [loading, setLoading] =
-    useState(true);
+  const loadEmails = useCallback(async (withSpinner = false) => {
+    try {
+      setError(null);
+      if (withSpinner) setLoading(true);
+      const { integrations } = await getIntegrations();
 
-  const [error, setError] =
-    useState("");
+      const gmail = integrations.find((i) => i.provider === "gmail");
 
-  const [notConnected, setNotConnected] =
-    useState(false);
+      if (!gmail?.connected || gmail.reconnectRequired) {
+        setNotConnected(true);
+        return;
+      }
+
+      setNotConnected(false);
+      const data = await getEmails();
+      setEmails(data.emails);
+    } catch (err) {
+      if (isIntegrationAuthError(err)) {
+        setNotConnected(true);
+      } else {
+        setError(err);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    async function loadEmails() {
-      try {
-        const { integrations } = await getIntegrations();
-
-        const hasGmail = integrations.some(
-          (i) => i.provider === "gmail"
-        );
-
-        if (!hasGmail) {
-          setNotConnected(true);
-          return;
-        }
-
-        const data = await getEmails();
-
-        setEmails(data.emails);
-      } catch {
-        setError(
-          "Failed to load emails."
-        );
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadEmails();
-  }, []);
+    const id = window.setTimeout(() => {
+      void loadEmails(false);
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [loadEmails]);
 
   return (
     <AppShell>
-      <div className="space-y-8">
+      <div className="mx-auto max-w-5xl space-y-6">
         <PageHeader
           title="Inbox"
-          description="Manage your emails."
+          description="Quick view of your recent Gmail threads."
+          actions={
+            <Button variant="outline" onClick={() => router.push("/mail")}>
+              Open Full Mail
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          }
         />
 
         {loading ? (
-          <LoadingState />
+          <LoadingState variant="list" label="Loading inbox..." />
         ) : notConnected ? (
           <EmptyState
+            icon={Mail}
             title="Gmail not connected"
-            description="Connect your Gmail account to view your inbox."
+            description="Connect your Gmail account in Settings to view your inbox."
           >
-            <button
-              onClick={() => router.push("/settings")}
-              className="mt-4 rounded-lg bg-white px-4 py-2 text-sm font-medium text-zinc-900 transition hover:bg-zinc-200"
-            >
+            <Button onClick={() => router.push("/settings")}>
               Go to Settings
-            </button>
+            </Button>
           </EmptyState>
         ) : error ? (
           <ErrorState
-            title="Unable to load emails"
-            description={error}
+            error={error}
+            onRetry={() => void loadEmails(true)}
           />
         ) : emails.length === 0 ? (
           <EmptyState
+            icon={Mail}
             title="No emails"
             description="Your inbox is empty."
-          />
+          >
+            <Button variant="outline" onClick={() => void loadEmails(true)}>
+              Refresh Inbox
+            </Button>
+          </EmptyState>
         ) : (
           <EmailList emails={emails} />
         )}

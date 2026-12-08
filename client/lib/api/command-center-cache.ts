@@ -66,10 +66,17 @@ export function getOrLoadCommandCenterCache<T>(
   return request;
 }
 
+const resetListeners = new Set<() => void>();
+
+export function registerCommandCenterCacheReset(listener: () => void): void {
+  resetListeners.add(listener);
+}
+
 export function invalidateCommandCenterCache(
-  keys: CommandCenterCacheKey[] = Object.keys(entries) as CommandCenterCacheKey[]
+  keys?: CommandCenterCacheKey[]
 ): void {
-  for (const key of keys) {
+  const targetKeys = keys ?? (Object.keys(entries) as CommandCenterCacheKey[]);
+  for (const key of targetKeys) {
     const entry = entries[key];
     if (entry) {
       entry.generation += 1;
@@ -77,6 +84,11 @@ export function invalidateCommandCenterCache(
       entry.timestamp = undefined;
       entry.expiry = undefined;
       entry.inFlightPromise = undefined;
+    }
+  }
+  if (!keys) {
+    for (const listener of resetListeners) {
+      listener();
     }
   }
 }

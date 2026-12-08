@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
+import { StatCard } from "@/components/ui/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,7 @@ import {
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   createHabit,
   deleteHabit,
@@ -35,14 +37,22 @@ import {
   updateHabit,
 } from "@/lib/api/productivity";
 import type { HabitItem } from "@/types/productivity";
-import { Archive, Check, Flame, Plus, Trash2 } from "lucide-react";
+import {
+  Archive,
+  Check,
+  CheckCircle2,
+  Flame,
+  Plus,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 
 type HabitColor = HabitItem["color"];
 
 const COLOR_DOT: Record<HabitColor, string> = {
   emerald: "bg-emerald-400",
-  blue: "bg-blue-400",
+  blue: "bg-sky-400",
   amber: "bg-amber-400",
   violet: "bg-violet-400",
   rose: "bg-rose-400",
@@ -77,6 +87,8 @@ export default function HabitsPage() {
   const [color, setColor] = useState<HabitColor>("emerald");
   const [weeklyGoal, setWeeklyGoal] = useState(5);
   const [submitting, setSubmitting] = useState(false);
+  const [habitToDelete, setHabitToDelete] = useState<HabitItem | null>(null);
+  const [deletingHabit, setDeletingHabit] = useState(false);
 
   const loadHabits = useCallback(async () => {
     try {
@@ -145,13 +157,18 @@ export default function HabitsPage() {
     }
   }
 
-  async function handleDelete(habit: HabitItem) {
+  async function handleConfirmDelete() {
+    if (!habitToDelete) return;
+    setDeletingHabit(true);
     try {
-      await deleteHabit(habit.id);
+      await deleteHabit(habitToDelete.id);
       toast.success("Habit deleted");
+      setHabitToDelete(null);
       await loadHabits();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Delete failed");
+    } finally {
+      setDeletingHabit(false);
     }
   }
 
@@ -159,54 +176,54 @@ export default function HabitsPage() {
     (h) => !h.archived && h.completedToday
   ).length;
   const activeCount = habits.filter((h) => !h.archived).length;
+  const longestStreak = habits.reduce((max, h) => Math.max(max, h.streak), 0);
 
   return (
     <AppShell>
-      <div className="space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <PageHeader
-            title="Habits & Routines"
-            description="Track daily consistency, weekly targets, and active streaks."
+      <div className="mx-auto max-w-7xl space-y-6">
+        <PageHeader
+          title="Habits & Routines"
+          description="Track daily consistency, weekly targets, and active streaks."
+          actions={
+            <>
+              <Button
+                variant="outline"
+                onClick={() => setIncludeArchived((prev) => !prev)}
+              >
+                <Archive className="h-4 w-4" aria-hidden="true" />
+                {includeArchived ? "Hide Archived" : "Show Archived"}
+              </Button>
+              <Button onClick={() => setDialogOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                New Habit
+              </Button>
+            </>
+          }
+        />
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+          <StatCard
+            title="Completed Today"
+            value={`${completedTodayCount} / ${activeCount}`}
+            icon={CheckCircle2}
+            tone="emerald"
           />
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setIncludeArchived((prev) => !prev)}
-            >
-              <Archive className="mr-1.5 h-4 w-4" />
-              {includeArchived ? "Hide Archived" : "Show Archived"}
-            </Button>
-            <Button onClick={() => setDialogOpen(true)}>
-              <Plus className="mr-1.5 h-4 w-4" />
-              New Habit
-            </Button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-          <Card className="p-4">
-            <p className="text-xs text-zinc-400">Completed Today</p>
-            <p className="mt-1 text-2xl font-semibold text-emerald-400">
-              {completedTodayCount} / {activeCount}
-            </p>
-          </Card>
-          <Card className="p-4">
-            <p className="text-xs text-zinc-400">Active Routines</p>
-            <p className="mt-1 text-2xl font-semibold text-white">
-              {activeCount}
-            </p>
-          </Card>
-          <Card className="col-span-2 p-4 sm:col-span-1">
-            <p className="text-xs text-zinc-400">Longest Active Streak</p>
-            <p className="mt-1 text-2xl font-semibold text-amber-400">
-              {habits.reduce((max, h) => Math.max(max, h.streak), 0)} days
-            </p>
-          </Card>
+          <StatCard
+            title="Active Routines"
+            value={activeCount}
+            icon={Sparkles}
+          />
+          <StatCard
+            title="Longest Active Streak"
+            value={`${longestStreak} days`}
+            icon={Flame}
+            tone="amber"
+            className="col-span-2 sm:col-span-1"
+          />
         </div>
 
         {loading ? (
-          <LoadingState />
+          <LoadingState variant="list" label="Loading habits..." />
         ) : error ? (
           <ErrorState
             title="Could not load habits"
@@ -215,11 +232,12 @@ export default function HabitsPage() {
           />
         ) : habits.length === 0 ? (
           <EmptyState
+            icon={Flame}
             title="No habits tracked yet"
             description="Build daily momentum by creating a habit routine with a weekly target."
           >
             <Button onClick={() => setDialogOpen(true)}>
-              <Plus className="mr-1.5 h-4 w-4" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Create First Habit
             </Button>
           </EmptyState>
@@ -233,90 +251,92 @@ export default function HabitsPage() {
               return (
                 <Card key={habit.id} className="p-5">
                   <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-                    <div className="space-y-1.5">
+                    <div className="min-w-0 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`h-2.5 w-2.5 rounded-full ${
+                          className={`h-2.5 w-2.5 shrink-0 rounded-full ${
                             COLOR_DOT[habit.color]
                           }`}
+                          aria-hidden="true"
                         />
-                        <h3 className="text-base font-semibold text-white">
+                        <h3 className="text-base font-semibold text-foreground">
                           {habit.name}
                         </h3>
-                        <Badge
-                          variant="outline"
-                          className="border-amber-500/30 bg-amber-500/10 text-amber-300"
-                        >
-                          <Flame className="mr-1 h-3 w-3" />
+                        <Badge variant="warning">
+                          <Flame className="mr-1 h-3 w-3" aria-hidden="true" />
                           {habit.streak}d streak
                         </Badge>
                         {habit.archived && (
-                          <Badge
-                            variant="outline"
-                            className="border-zinc-700 text-zinc-400"
-                          >
-                            Archived
-                          </Badge>
+                          <Badge variant="secondary">Archived</Badge>
                         )}
                       </div>
 
                       {habit.description && (
-                        <p className="text-xs text-zinc-400">
+                        <p className="text-xs text-muted-foreground">
                           {habit.description}
                         </p>
                       )}
 
                       <div className="flex items-center gap-3 pt-1">
-                        <Progress value={goalPct} className="h-1.5 w-36" />
-                        <span className="text-xs text-zinc-400">
+                        <Progress
+                          aria-label={`${habit.name} weekly goal progress`}
+                          value={goalPct}
+                          className="h-1.5 w-36"
+                        />
+                        <span className="text-xs tabular-nums text-muted-foreground">
                           {habit.completedThisWeek}/{habit.weeklyGoal} this week
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      {recentDays.map((day) => {
-                        const checked = habit.logDates.includes(day.iso);
-                        return (
-                          <button
-                            key={day.iso}
-                            type="button"
-                            onClick={() => handleToggleDay(habit.id, day.iso)}
-                            aria-label={`Toggle ${habit.name} for ${day.iso}`}
-                            className={`flex h-12 w-11 flex-col items-center justify-center rounded-lg border text-xs transition ${
-                              checked
-                                ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-300"
-                                : "border-white/10 bg-black/40 text-zinc-400 hover:border-white/25 hover:text-white"
-                            }`}
-                          >
-                            <span className="text-[10px]">{day.label}</span>
-                            {checked ? (
-                              <Check className="mt-0.5 h-3.5 w-3.5" />
-                            ) : (
-                              <span className="mt-0.5 text-[10px] text-zinc-600">
-                                {day.iso.slice(8)}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                      <div className="grid grid-cols-7 gap-1.5 sm:flex sm:flex-wrap sm:gap-2">
+                        {recentDays.map((day) => {
+                          const checked = habit.logDates.includes(day.iso);
+                          return (
+                            <button
+                              key={day.iso}
+                              type="button"
+                              aria-pressed={checked}
+                              onClick={() => handleToggleDay(habit.id, day.iso)}
+                              aria-label={`Toggle ${habit.name} for ${day.iso}`}
+                              className={`flex h-12 flex-col items-center justify-center rounded-lg border text-xs transition sm:w-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                checked
+                                  ? "border-emerald-500/45 bg-emerald-500/18 text-emerald-200"
+                                  : "border-border bg-surface-recessed text-muted-foreground hover:border-emerald-500/30 hover:text-foreground"
+                              }`}
+                            >
+                              <span className="text-[10px]">{day.label}</span>
+                              {checked ? (
+                                <Check className="mt-0.5 h-3.5 w-3.5" aria-hidden="true" />
+                              ) : (
+                                <span className="mt-0.5 text-[10px] tabular-nums text-muted-foreground">
+                                  {day.iso.slice(8)}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleToggleArchive(habit)}
-                      >
-                        {habit.archived ? "Restore" : "Archive"}
-                      </Button>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleToggleArchive(habit)}
+                        >
+                          {habit.archived ? "Restore" : "Archive"}
+                        </Button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(habit)}
-                        aria-label={`Delete ${habit.name}`}
-                        className="rounded p-2 text-zinc-400 hover:bg-red-500/10 hover:text-red-400"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => setHabitToDelete(habit)}
+                          aria-label={`Delete ${habit.name}`}
+                          className="rounded-md p-2 text-muted-foreground transition hover:bg-red-500/15 hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </Card>
@@ -327,10 +347,10 @@ export default function HabitsPage() {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="border-white/10 bg-[#111111] text-white sm:max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Create Habit</DialogTitle>
-            <DialogDescription className="text-zinc-400">
+            <DialogDescription>
               Define a recurring daily routine and weekly completion goal.
             </DialogDescription>
           </DialogHeader>
@@ -343,7 +363,6 @@ export default function HabitsPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Morning deep work / 30m workout"
-                className="border-white/10 bg-black text-white"
               />
             </div>
 
@@ -354,18 +373,21 @@ export default function HabitsPage() {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Optional reminder or cue"
-                className="border-white/10 bg-black text-white"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>Color Accent</Label>
+                <Label htmlFor="habit-color">Color Accent</Label>
                 <Select
                   value={color}
                   onValueChange={(v) => setColor(v as HabitColor)}
                 >
-                  <SelectTrigger className="w-full border-white/10 bg-black text-white">
+                  <SelectTrigger
+                    id="habit-color"
+                    aria-label="Habit color accent"
+                    className="w-full"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -391,7 +413,6 @@ export default function HabitsPage() {
                       Math.min(7, Math.max(1, Number(e.target.value) || 5))
                     )
                   }
-                  className="border-white/10 bg-black text-white"
                 />
               </div>
             </div>
@@ -411,6 +432,22 @@ export default function HabitsPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(habitToDelete)}
+        onOpenChange={(open) => {
+          if (!open) setHabitToDelete(null);
+        }}
+        title="Delete habit"
+        description={
+          habitToDelete
+            ? `Permanently delete "${habitToDelete.name}" and its completion history? Consider archiving to keep past logs.`
+            : ""
+        }
+        confirmLabel="Delete Habit"
+        loading={deletingHabit}
+        onConfirm={handleConfirmDelete}
+      />
     </AppShell>
   );
 }

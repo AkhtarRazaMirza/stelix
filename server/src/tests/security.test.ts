@@ -88,6 +88,37 @@ describe("baseAuthCookieOptions", () => {
 
     expect(options.sameSite).toBe("lax");
   });
+
+  it("derives shared parent domain and SameSite=Lax automatically for subdomain prod pair when COOKIE_DOMAIN is unset", async () => {
+    const { baseAuthCookieOptions } = await loadCookieModule({
+      NODE_ENV: "production",
+      APP_URL: "https://stelix.akhtarraza.in",
+      GOOGLE_OAUTH_REDIRECT_URI: "https://api.stelix.akhtarraza.in/api/auth/google/callback",
+      CORSAIR_OAUTH_REDIRECT_URI: "https://api.stelix.akhtarraza.in/api/integrations/callback",
+    });
+
+    const options = baseAuthCookieOptions();
+    expect(options).toEqual({
+      httpOnly: true,
+      secure: true,
+      sameSite: "lax",
+      domain: ".stelix.akhtarraza.in",
+      path: "/",
+    });
+  });
+
+  it("never derives a shared parent domain for public-suffix hosting like vercel.app / onrender.com", async () => {
+    const { baseAuthCookieOptions } = await loadCookieModule({
+      NODE_ENV: "production",
+      APP_URL: "https://stelix.vercel.app",
+      GOOGLE_OAUTH_REDIRECT_URI: "https://stelix-api.onrender.com/api/auth/google/callback",
+    });
+
+    const options = baseAuthCookieOptions();
+    expect(options.domain).toBeUndefined();
+    expect(options.sameSite).toBe("none");
+    expect(options.secure).toBe(true);
+  });
 });
 
 // --- CSRF protection ------------------------------------------------------

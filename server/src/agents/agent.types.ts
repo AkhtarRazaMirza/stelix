@@ -24,15 +24,15 @@ export type AgentActionCategory =
 
 /**
  * The structured record of one executed tool call. This is what the UI uses
- * to render trustworthy "✓ Email sent to..." action cards, separate from the
- * model's natural-language reply.
+ * to render trustworthy "✓ Email sent to..." or uncertain/failed action cards,
+ * separate from the model's natural-language reply.
  */
 export interface AgentAction {
   tool: string;
   category: AgentActionCategory;
   /** Short human-readable label, e.g. "Email sent to john@example.com". */
   summary: string;
-  status: "success" | "error";
+  status: "success" | "error" | "ambiguous";
   /** Safe, serialisable detail payload for the client (never raw errors). */
   detail?: Record<string, unknown>;
 }
@@ -43,6 +43,10 @@ export interface AgentAction {
 export interface AgentResponse {
   response: string;
   actions: AgentAction[];
+  partialSuccess?: boolean;
+  ambiguous?: boolean;
+  deduplicated?: boolean;
+  runId?: string;
 }
 
 /**
@@ -69,6 +73,8 @@ export interface ToolExecutionResult {
 export interface ToolDefinition {
   name: string;
   category: AgentActionCategory;
+  /** True when the tool creates/mutates external or database state. */
+  sideEffect?: boolean;
   schema: ChatCompletionTool;
   execute: (
     userId: string,

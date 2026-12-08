@@ -45,33 +45,34 @@ function UpcomingMeetingsComponent({
             return (
               <li key={event.id}>
                 <button
+                  type="button"
                   onClick={() => onSelectEvent(event.id)}
-                  className={`flex w-full flex-col gap-2 rounded-xl border p-4 text-left transition hover:bg-white/[0.04] ${
+                  className={`flex w-full flex-col gap-1.5 rounded-xl border p-4 text-left transition hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     imminent
-                      ? "border-blue-500/30 bg-blue-500/[0.06]"
-                      : "border-white/5 bg-white/[0.02] hover:border-white/15"
+                      ? "border-emerald-500/35 bg-emerald-500/[0.07]"
+                      : "border-border/70 bg-surface-recessed hover:border-emerald-500/30"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="truncate text-sm font-medium text-white">
+                    <span className="truncate text-sm font-medium text-foreground">
                       {event.title}
                     </span>
                   </div>
 
                   <span
                     className={`text-sm font-semibold ${
-                      imminent ? "text-blue-300" : "text-zinc-300"
+                      imminent ? "text-emerald-300" : "text-foreground/85"
                     }`}
                   >
                     Starts {relativeCountdown(event.startTime)}
                   </span>
 
-                  <div className="flex items-center gap-3 text-xs text-zinc-500">
+                  <div className="flex items-center gap-3 text-xs text-muted-foreground">
                     <span>{dayAndTime(event.startTime)}</span>
 
                     {event.attendeeCount > 0 && (
                       <span className="flex items-center gap-1">
-                        <Users className="h-3 w-3" />
+                        <Users className="h-3 w-3" aria-hidden="true" />
                         {event.attendeeCount} attendee
                         {event.attendeeCount === 1 ? "" : "s"}
                       </span>

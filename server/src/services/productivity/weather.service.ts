@@ -42,7 +42,21 @@ interface CacheEntry {
 }
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
+const MAX_WEATHER_CACHE_SIZE = 500;
 const weatherCache = new Map<string, CacheEntry>();
+
+function pruneWeatherCache() {
+  const now = Date.now();
+  for (const [key, entry] of weatherCache.entries()) {
+    if (entry.expiresAt <= now) {
+      weatherCache.delete(key);
+    }
+  }
+  if (weatherCache.size > MAX_WEATHER_CACHE_SIZE) {
+    const firstKey = weatherCache.keys().next().value;
+    if (firstKey !== undefined) weatherCache.delete(firstKey);
+  }
+}
 
 export class WeatherService {
   clearCache(): void {
@@ -194,6 +208,7 @@ export class WeatherService {
         forecast,
       };
 
+      pruneWeatherCache();
       weatherCache.set(cacheKey, {
         data: snapshot,
         expiresAt: Date.now() + CACHE_TTL_MS,

@@ -4,6 +4,9 @@ import {
   aiChatsTable,
   bookmarksTable,
   budgetsTable,
+  corsairAccounts,
+  corsairEntities,
+  corsairEvents,
   expensesTable,
   habitLogsTable,
   habitsTable,
@@ -27,9 +30,39 @@ import {
   type Task,
   type UserPreferences,
 } from "../../db/schema.js";
+import { NotFoundError, ValidationError } from "../../errors/app.errors.js";
 import { computeNextRecurrenceDate } from "../../validations/productivity/productivity.validation.js";
 
 export class ProductivityRepository {
+  async assertTaskOwnership(userId: string, taskId: string): Promise<void> {
+    const [row] = await db
+      .select({ id: tasksTable.id })
+      .from(tasksTable)
+      .where(and(eq(tasksTable.id, taskId), eq(tasksTable.userId, userId)))
+      .limit(1);
+    if (!row) {
+      throw new NotFoundError("Referenced task not found");
+    }
+  }
+
+  async assertPlannerEventOwnership(
+    userId: string,
+    eventId: string
+  ): Promise<void> {
+    const [row] = await db
+      .select({ id: plannerEventsTable.id })
+      .from(plannerEventsTable)
+      .where(
+        and(
+          eq(plannerEventsTable.id, eventId),
+          eq(plannerEventsTable.userId, userId)
+        )
+      )
+      .limit(1);
+    if (!row) {
+      throw new NotFoundError("Referenced planner event not found");
+    }
+  }
   // ---- Preferences ----
   async getPreferences(userId: string): Promise<UserPreferences> {
     const [existing] = await db
@@ -256,14 +289,18 @@ export class ProductivityRepository {
 
   async listPomodoroSessions(
     userId: string,
-    limit = 100
+    limit: number | null = 100
   ): Promise<PomodoroSession[]> {
-    return db
+    const query = db
       .select()
       .from(pomodoroSessionsTable)
       .where(eq(pomodoroSessionsTable.userId, userId))
-      .orderBy(desc(pomodoroSessionsTable.completedAt))
-      .limit(limit);
+      .orderBy(desc(pomodoroSessionsTable.completedAt));
+
+    if (limit !== null) {
+      return query.limit(limit);
+    }
+    return query;
   }
 
   async createPomodoroSession(
@@ -636,17 +673,40 @@ export class ProductivityRepository {
       taskId: string | null;
     }>
   ): Promise<PlannerEvent | null> {
-    const [updated] = await db
-      .update(plannerEventsTable)
-      .set(patch)
-      .where(
-        and(
-          eq(plannerEventsTable.id, eventId),
-          eq(plannerEventsTable.userId, userId)
+    return db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(plannerEventsTable)
+        .where(
+          and(
+            eq(plannerEventsTable.id, eventId),
+            eq(plannerEventsTable.userId, userId)
+          )
         )
-      )
-      .returning();
-    return updated ?? null;
+        .limit(1);
+
+      if (!existing) return null;
+
+      const effectiveStart = patch.startAt ?? existing.startAt;
+      const effectiveEnd = patch.endAt ?? existing.endAt;
+      if (effectiveEnd.getTime() < effectiveStart.getTime()) {
+        throw new ValidationError(
+          "End time must be after or equal to start time"
+        );
+      }
+
+      const [updated] = await tx
+        .update(plannerEventsTable)
+        .set(patch)
+        .where(
+          and(
+            eq(plannerEventsTable.id, eventId),
+            eq(plannerEventsTable.userId, userId)
+          )
+        )
+        .returning();
+      return updated ?? null;
+    });
   }
 
   async deletePlannerEvent(userId: string, eventId: string): Promise<boolean> {
@@ -897,10 +957,12 @@ export class ProductivityRepository {
       db
         .select({ count: sql<number>`count(*)::int` })
         .from(habitLogsTable)
+        .innerJoin(habitsTable, eq(habitLogsTable.habitId, habitsTable.id))
         .where(
           and(
             eq(habitLogsTable.userId, userId),
-            eq(habitLogsTable.logDate, params.todayDate)
+            eq(habitLogsTable.logDate, params.todayDate),
+            eq(habitsTable.archived, false)
           )
         ),
 
@@ -1011,7 +1073,7 @@ export class ProductivityRepository {
         .limit(1),
       this.getPreferences(userId),
       this.listTasks(userId),
-      this.listPomodoroSessions(userId, 1000),
+      this.listPomodoroSessions(userId, null),
       this.listBookmarks(userId),
       this.listExpenses(userId),
       this.listBudgets(userId),
@@ -1057,10 +1119,30 @@ export class ProductivityRepository {
   }
 
   async deleteUserAccount(userId: string): Promise<boolean> {
-    const deleted = await db
-      .delete(usersTable)
-      .where(eq(usersTable.id, userId))
-      .returning({ id: usersTable.id });
-    return deleted.length > 0;
+    return db.transaction(async (tx) => {
+      const accountRows = await tx
+        .select({ id: corsairAccounts.id })
+        .from(corsairAccounts)
+        .where(eq(corsairAccounts.tenantId, userId));
+
+      const accountIds = accountRows.map((a) => a.id);
+      if (accountIds.length > 0) {
+        await tx
+          .delete(corsairEntities)
+          .where(inArray(corsairEntities.accountId, accountIds));
+        await tx
+          .delete(corsairEvents)
+          .where(inArray(corsairEvents.accountId, accountIds));
+        await tx
+          .delete(corsairAccounts)
+          .where(inArray(corsairAccounts.id, accountIds));
+      }
+
+      const deleted = await tx
+        .delete(usersTable)
+        .where(eq(usersTable.id, userId))
+        .returning({ id: usersTable.id });
+      return deleted.length > 0;
+    });
   }
 }

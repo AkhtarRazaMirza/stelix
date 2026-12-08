@@ -16,7 +16,6 @@ interface ProductivitySummaryProps {
   metrics: CommandCenterMetrics;
   gmailConnected: boolean;
   calendarConnected: boolean;
-  /** While integrations are still resolving, show skeleton tiles. */
   loading?: boolean;
 }
 
@@ -32,18 +31,19 @@ function MetricTile({ metric }: { metric: Metric }) {
   const Icon = metric.icon;
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#111111] p-5">
-      <div className="flex items-center justify-between">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-zinc-300">
-          <Icon className="h-4 w-4" />
+    <div className="min-w-0 rounded-xl border border-border bg-card p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="truncate text-xs font-medium text-muted-foreground">
+          {metric.label}
+        </p>
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-recessed text-muted-foreground">
+          <Icon className="h-4 w-4" aria-hidden="true" />
         </span>
       </div>
 
-      <p className="mt-4 text-3xl font-bold text-white">
+      <p className="mt-3 text-2xl font-semibold tracking-tight tabular-nums text-foreground sm:text-3xl">
         {metric.available ? metric.value : "—"}
       </p>
-
-      <p className="mt-1 text-sm text-zinc-500">{metric.label}</p>
     </div>
   );
 }
@@ -91,7 +91,7 @@ function ProductivitySummaryComponent({
 
   return (
     <section aria-label="Productivity summary">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {tiles.map((metric) => (
           <MetricTile key={metric.id} metric={metric} />
         ))}

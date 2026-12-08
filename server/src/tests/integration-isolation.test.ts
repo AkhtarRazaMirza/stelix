@@ -20,9 +20,10 @@ vi.mock("../config/ai.js", () => ({
 
           if (isClassification) {
             const userMessage = String(messages[1]?.content ?? "").toLowerCase();
-            const intent = userMessage.includes("inbox") || userMessage.includes("email")
-              ? "email"
-              : "unknown";
+            const intent =
+              userMessage.includes("inbox") || userMessage.includes("email")
+                ? "email"
+                : "unknown";
             return { choices: [{ message: { content: intent } }] };
           }
 
@@ -34,8 +35,7 @@ vi.mock("../config/ai.js", () => ({
 }));
 
 import { assertIntegrationOwnership } from "../authorization/integration.authorization.js";
-import { ForbiddenError } from "../errors/app.errors.js";
-import { IntegrationNotConnectedError } from "../errors/app.errors.js";
+import { ForbiddenError, IntegrationNotConnectedError } from "../errors/app.errors.js";
 import type { Integration } from "../types/integration.types.js";
 import { EmailService } from "../services/email.service.js";
 import { CalendarService } from "../services/calendar.service.js";
@@ -45,6 +45,7 @@ import { IntegrationGuard } from "../services/integration.guard.js";
 import type { CorsairService } from "../services/corsair.service.js";
 import type { IntegrationRepository } from "../repositories/integration.repository.js";
 import { db } from "../config/db.js";
+import { assertSafeTestDatabaseUrl } from "../config/test-db-guard.js";
 import { aiChatsTable, usersTable } from "../db/schema.js";
 
 const USER_A = "11111111-1111-1111-1111-111111111111";
@@ -99,26 +100,35 @@ function createMockRepository(): IntegrationRepository {
 
       return [];
     }),
-    getByProvider: vi.fn(async (userId: string, provider: Integration["provider"]) => {
-      const integrations = {
-        [USER_A]: {
-          gmail: integrationA,
-          googlecalendar: calendarIntegrationA,
-        },
-        [USER_B]: {
-          gmail: integrationB,
-          googlecalendar: calendarIntegrationB,
-        },
-      } as const;
+    getByProvider: vi.fn(
+      async (userId: string, provider: Integration["provider"]) => {
+        const integrations = {
+          [USER_A]: {
+            gmail: integrationA,
+            googlecalendar: calendarIntegrationA,
+          },
+          [USER_B]: {
+            gmail: integrationB,
+            googlecalendar: calendarIntegrationB,
+          },
+        } as const;
 
-      return integrations[userId as keyof typeof integrations]?.[provider] ?? null;
-    }),
+        return integrations[userId as keyof typeof integrations]?.[provider] ?? null;
+      }
+    ),
     getUserIntegration: vi.fn(async (userId: string, integrationId: string) => {
-      const all = [integrationA, integrationB, calendarIntegrationA, calendarIntegrationB];
-      return all.find(
-        (integration) =>
-          integration.id === integrationId && integration.userId === userId
-      ) ?? null;
+      const all = [
+        integrationA,
+        integrationB,
+        calendarIntegrationA,
+        calendarIntegrationB,
+      ];
+      return (
+        all.find(
+          (integration) =>
+            integration.id === integrationId && integration.userId === userId
+        ) ?? null
+      );
     }),
     create: vi.fn(),
     update: vi.fn(),
@@ -197,6 +207,7 @@ describe("multi-user data isolation", () => {
   const TEST_USER_IDS = [USER_A, USER_B];
 
   beforeAll(async () => {
+    assertSafeTestDatabaseUrl(process.env.DATABASE_URL, process.env.NODE_ENV);
     await db
       .insert(usersTable)
       .values([
@@ -213,6 +224,7 @@ describe("multi-user data isolation", () => {
   });
 
   afterAll(async () => {
+    assertSafeTestDatabaseUrl(process.env.DATABASE_URL, process.env.NODE_ENV);
     // ai_chats rows are removed via ON DELETE CASCADE when the users are deleted.
     await db.delete(usersTable).where(inArray(usersTable.id, TEST_USER_IDS));
   });

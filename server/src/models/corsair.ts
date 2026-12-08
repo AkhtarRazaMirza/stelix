@@ -1,4 +1,4 @@
-import { pgTable, text, jsonb, timestamp } from 'drizzle-orm/pg-core';
+import { pgTable, text, jsonb, timestamp, index } from 'drizzle-orm/pg-core';
 
 export const corsairIntegrations = pgTable('corsair_integrations', {
     id: text('id').primaryKey(),
@@ -17,7 +17,10 @@ export const corsairAccounts = pgTable('corsair_accounts', {
     integrationId: text('integration_id').notNull().references(() => corsairIntegrations.id),
     config: jsonb('config').notNull().default({}),
     dek: text('dek'),
-});
+}, (table) => [
+    index('corsair_accounts_tenant_id_idx').on(table.tenantId),
+    index('corsair_accounts_integration_id_idx').on(table.integrationId),
+]);
 
 export const corsairEntities = pgTable('corsair_entities', {
     id: text('id').primaryKey(),
@@ -28,7 +31,9 @@ export const corsairEntities = pgTable('corsair_entities', {
     entityType: text('entity_type').notNull(),
     version: text('version').notNull(),
     data: jsonb('data').notNull().default({}),
-});
+}, (table) => [
+    index('corsair_entities_account_id_idx').on(table.accountId),
+]);
 
 export const corsairEvents = pgTable('corsair_events', {
     id: text('id').primaryKey(),
@@ -38,4 +43,6 @@ export const corsairEvents = pgTable('corsair_events', {
     eventType: text('event_type').notNull(),
     payload: jsonb('payload').notNull().default({}),
     status: text('status'),
-});
+}, (table) => [
+    index('corsair_events_account_id_idx').on(table.accountId),
+]);

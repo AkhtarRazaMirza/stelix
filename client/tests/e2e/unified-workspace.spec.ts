@@ -49,11 +49,11 @@ test.describe("Stelix Unified Workspace E2E", () => {
     await page.getByLabel("Full Name").fill("E2E Unified User");
     await page.getByLabel("Email").fill(testEmail);
     await page.getByLabel("Password", { exact: true }).fill(testPassword);
-    await page.getByLabel("Confirm Password").fill(testPassword);
+    await page.getByLabel(/^confirm password$/i).fill(testPassword);
     await page.getByRole("button", { name: /create account/i }).click();
 
     await page.waitForURL("**/command-center", { timeout: 20_000 });
-    await expect(page.getByText(/Good (Morning|Afternoon|Evening)/i)).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Good (Morning|Afternoon|Evening)/i })).toBeVisible();
 
     // 2. Unified Overview Dashboard
     await page.goto("/dashboard");
@@ -63,11 +63,9 @@ test.describe("Stelix Unified Workspace E2E", () => {
     await expect(page.getByText("Focus (30D)")).toBeVisible();
 
     const dashboardAxe = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa"])
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();
-    expect(
-      dashboardAxe.violations.filter((v) => v.impact === "critical")
-    ).toEqual([]);
+    expect(dashboardAxe.violations).toEqual([]);
 
     // 3. Tasks workflow (create -> move to Done -> List view -> Search)
     await page.goto("/tasks");
@@ -87,11 +85,9 @@ test.describe("Stelix Unified Workspace E2E", () => {
     await page.getByRole("button", { name: "Done" }).first().click();
 
     const tasksAxe = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa"])
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();
-    expect(
-      tasksAxe.violations.filter((v) => v.impact === "critical")
-    ).toEqual([]);
+    expect(tasksAxe.violations).toEqual([]);
 
     // 4. Pomodoro Timer timestamp persistence across reload
     await page.goto("/focus");

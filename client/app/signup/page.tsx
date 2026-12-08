@@ -7,6 +7,10 @@ import { Check, Command, Eye, EyeOff, Loader2, Lock, Mail, User } from "lucide-r
 
 import { loginWithGoogle, registerWithEmailPassword, ApiError } from "@/lib/api/auth";
 import { GoogleLogin } from "@react-oauth/google";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { StatusBanner } from "@/components/ui/status-banner";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -61,6 +65,7 @@ export default function SignupPage() {
         password,
       });
       router.push("/command-center");
+      router.refresh();
     } catch (error) {
       setServerError(
         error instanceof ApiError
@@ -84,6 +89,7 @@ export default function SignupPage() {
 
       await loginWithGoogle(credentialResponse.credential);
       router.push("/command-center");
+      router.refresh();
     } catch (error) {
       setServerError(
         error instanceof ApiError
@@ -96,44 +102,43 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center bg-[#0A0A0A] px-4 py-8 text-white overflow-hidden">
-      {/* Background ambient lighting */}
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(120,119,198,0.1),rgba(255,255,255,0))]" />
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-8 text-foreground">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(45,106,79,0.16),transparent)]" />
 
-      <div className="relative w-full max-w-[440px] rounded-2xl border border-white/10 bg-[#111111]/90 p-7 sm:p-8 backdrop-blur-xl shadow-2xl shadow-black/80 ring-1 ring-white/5">
-        {/* Subtle top card glow highlight */}
-        <div className="pointer-events-none absolute inset-x-0 -top-px mx-auto h-px w-3/4 bg-gradient-to-r from-transparent via-white/20 to-transparent" />
+      <div className="relative w-full max-w-[440px] rounded-2xl border border-border bg-card/95 p-6 shadow-2xl shadow-black/60 sm:p-8">
+        <div className="pointer-events-none absolute inset-x-0 -top-px mx-auto h-px w-3/4 bg-gradient-to-r from-transparent via-emerald-400/35 to-transparent" />
 
-        {/* Brand header */}
-        <div className="flex items-center gap-2.5 mb-6">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-black shadow-sm ring-1 ring-white/20">
-            <Command className="h-5 w-5" />
-          </div>
-          <span className="text-lg font-semibold tracking-tight text-white">Stelix</span>
+        <div className="mb-6 flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-400/25 bg-primary text-primary-foreground shadow-xs">
+            <Command className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="text-lg font-semibold tracking-tight text-foreground">Stelix</span>
         </div>
 
         <div className="mb-6">
-          <h1 className="text-2xl font-semibold tracking-tight text-white">Create an account</h1>
-          <p className="mt-1.5 text-sm text-zinc-400">
-            Start automating your Gmail and Google Calendar with AI.
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+            Create an account
+          </h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Start automating your Gmail, Google Calendar, and daily workflows.
           </p>
         </div>
 
         {serverError && (
-          <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-xs font-medium text-red-400 animate-in fade-in duration-200">
-            <span className="mt-0.5 inline-block h-1.5 w-1.5 rounded-full bg-red-400 flex-shrink-0" />
-            <span>{serverError}</span>
-          </div>
+          <StatusBanner tone="error" className="mb-5">
+            {serverError}
+          </StatusBanner>
         )}
 
         <form onSubmit={handleEmailSignup} className="space-y-4">
-          <div>
-            <label htmlFor="fullName" className="block text-xs font-medium text-zinc-300 mb-1.5">
-              Full name
-            </label>
+          <div className="space-y-1.5">
+            <Label htmlFor="fullName">Full name</Label>
             <div className="group relative">
-              <User className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 transition-colors group-focus-within:text-zinc-200" />
-              <input
+              <User
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-emerald-300"
+                aria-hidden="true"
+              />
+              <Input
                 id="fullName"
                 type="text"
                 value={fullName}
@@ -141,18 +146,19 @@ export default function SignupPage() {
                 placeholder="Jane Doe"
                 required
                 autoComplete="name"
-                className="w-full h-11 rounded-xl border border-white/10 bg-black/60 pl-10 pr-3.5 text-sm text-zinc-100 placeholder:text-zinc-600 transition duration-150 hover:border-white/20 focus:border-white/30 focus:bg-black/90 focus:outline-none focus:ring-1 focus:ring-white/20"
+                className="h-11 rounded-xl pl-10 pr-3.5"
               />
             </div>
           </div>
 
-          <div>
-            <label htmlFor="email" className="block text-xs font-medium text-zinc-300 mb-1.5">
-              Email address
-            </label>
+          <div className="space-y-1.5">
+            <Label htmlFor="email">Email address</Label>
             <div className="group relative">
-              <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 transition-colors group-focus-within:text-zinc-200" />
-              <input
+              <Mail
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-emerald-300"
+                aria-hidden="true"
+              />
+              <Input
                 id="email"
                 type="email"
                 value={email}
@@ -161,18 +167,19 @@ export default function SignupPage() {
                 required
                 autoComplete="email"
                 autoCapitalize="none"
-                className="w-full h-11 rounded-xl border border-white/10 bg-black/60 pl-10 pr-3.5 text-sm text-zinc-100 placeholder:text-zinc-600 transition duration-150 hover:border-white/20 focus:border-white/30 focus:bg-black/90 focus:outline-none focus:ring-1 focus:ring-white/20"
+                className="h-11 rounded-xl pl-10 pr-3.5"
               />
             </div>
           </div>
 
-          <div>
-            <label htmlFor="password" className="block text-xs font-medium text-zinc-300 mb-1.5">
-              Password
-            </label>
+          <div className="space-y-1.5">
+            <Label htmlFor="password">Password</Label>
             <div className="group relative">
-              <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 transition-colors group-focus-within:text-zinc-200" />
-              <input
+              <Lock
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-emerald-300"
+                aria-hidden="true"
+              />
+              <Input
                 id="password"
                 type={showPassword ? "text" : "password"}
                 value={password}
@@ -180,13 +187,12 @@ export default function SignupPage() {
                 placeholder="••••••••"
                 required
                 autoComplete="new-password"
-                className="w-full h-11 rounded-xl border border-white/10 bg-black/60 pl-10 pr-10 text-sm text-zinc-100 placeholder:text-zinc-600 transition duration-150 hover:border-white/20 focus:border-white/30 focus:bg-black/90 focus:outline-none focus:ring-1 focus:ring-white/20"
+                className="h-11 rounded-xl pl-10 pr-10"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-zinc-500 hover:text-zinc-200 hover:bg-white/5 transition"
-                tabIndex={-1}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label={showPassword ? "Hide password" : "Show password"}
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -194,13 +200,14 @@ export default function SignupPage() {
             </div>
           </div>
 
-          <div>
-            <label htmlFor="confirmPassword" className="block text-xs font-medium text-zinc-300 mb-1.5">
-              Confirm password
-            </label>
+          <div className="space-y-1.5">
+            <Label htmlFor="confirmPassword">Confirm password</Label>
             <div className="group relative">
-              <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 transition-colors group-focus-within:text-zinc-200" />
-              <input
+              <Lock
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-emerald-300"
+                aria-hidden="true"
+              />
+              <Input
                 id="confirmPassword"
                 type={showConfirmPassword ? "text" : "password"}
                 value={confirmPassword}
@@ -208,57 +215,61 @@ export default function SignupPage() {
                 placeholder="••••••••"
                 required
                 autoComplete="new-password"
-                className="w-full h-11 rounded-xl border border-white/10 bg-black/60 pl-10 pr-10 text-sm text-zinc-100 placeholder:text-zinc-600 transition duration-150 hover:border-white/20 focus:border-white/30 focus:bg-black/90 focus:outline-none focus:ring-1 focus:ring-white/20"
+                className="h-11 rounded-xl pl-10 pr-10"
               />
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-zinc-500 hover:text-zinc-200 hover:bg-white/5 transition"
-                tabIndex={-1}
-                aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
               >
                 {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
           </div>
 
-          {/* Interactive Password Requirements Checklist */}
           {password.length > 0 && (
-            <div className="space-y-1.5 rounded-xl border border-white/5 bg-black/40 p-3 text-[11px] text-zinc-400 animate-in fade-in duration-150">
+            <div className="space-y-1.5 rounded-xl border border-border bg-surface-recessed p-3 text-xs text-muted-foreground">
               <div className="flex items-center gap-2">
-                <div
-                  className={`flex h-3.5 w-3.5 items-center justify-center rounded-full transition-colors ${
-                    hasMinLength ? "bg-emerald-500/20 text-emerald-400" : "bg-zinc-800 text-zinc-600"
+                <span
+                  className={`flex h-4 w-4 items-center justify-center rounded-full transition-colors ${
+                    hasMinLength
+                      ? "bg-emerald-500/20 text-emerald-300"
+                      : "bg-muted text-muted-foreground"
                   }`}
                 >
                   <Check className="h-2.5 w-2.5" />
-                </div>
-                <span className={hasMinLength ? "text-zinc-300" : "text-zinc-500"}>
+                </span>
+                <span className={hasMinLength ? "text-foreground" : "text-muted-foreground"}>
                   At least 8 characters
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <div
-                  className={`flex h-3.5 w-3.5 items-center justify-center rounded-full transition-colors ${
-                    hasLetterAndNumber ? "bg-emerald-500/20 text-emerald-400" : "bg-zinc-800 text-zinc-600"
+                <span
+                  className={`flex h-4 w-4 items-center justify-center rounded-full transition-colors ${
+                    hasLetterAndNumber
+                      ? "bg-emerald-500/20 text-emerald-300"
+                      : "bg-muted text-muted-foreground"
                   }`}
                 >
                   <Check className="h-2.5 w-2.5" />
-                </div>
-                <span className={hasLetterAndNumber ? "text-zinc-300" : "text-zinc-500"}>
+                </span>
+                <span className={hasLetterAndNumber ? "text-foreground" : "text-muted-foreground"}>
                   Contains at least one letter and one number
                 </span>
               </div>
               {confirmPassword.length > 0 && (
                 <div className="flex items-center gap-2">
-                  <div
-                    className={`flex h-3.5 w-3.5 items-center justify-center rounded-full transition-colors ${
-                      passwordsMatch ? "bg-emerald-500/20 text-emerald-400" : "bg-zinc-800 text-zinc-600"
+                  <span
+                    className={`flex h-4 w-4 items-center justify-center rounded-full transition-colors ${
+                      passwordsMatch
+                        ? "bg-emerald-500/20 text-emerald-300"
+                        : "bg-muted text-muted-foreground"
                     }`}
                   >
                     <Check className="h-2.5 w-2.5" />
-                  </div>
-                  <span className={passwordsMatch ? "text-zinc-300" : "text-zinc-500"}>
+                  </span>
+                  <span className={passwordsMatch ? "text-foreground" : "text-muted-foreground"}>
                     Passwords match
                   </span>
                 </div>
@@ -266,49 +277,57 @@ export default function SignupPage() {
             </div>
           )}
 
-          <button
+          <Button
             type="submit"
+            size="lg"
             disabled={submitting}
-            className="mt-2 h-11 w-full rounded-xl bg-white text-black text-sm font-semibold tracking-tight transition-all duration-150 hover:bg-zinc-200 active:scale-[0.99] disabled:opacity-50 disabled:pointer-events-none shadow-md shadow-white/5 flex items-center justify-center gap-2 cursor-pointer"
+            className="mt-2 h-11 w-full rounded-xl font-semibold"
           >
             {submitting ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin text-black" />
+                <Loader2 className="h-4 w-4 animate-spin" />
                 <span>Creating account...</span>
               </>
             ) : (
               <span>Create Account</span>
             )}
-          </button>
+          </Button>
         </form>
 
-        {/* Modern subtle divider */}
-        <div className="relative my-6">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-white/[0.08]" />
-          </div>
-          <div className="relative flex justify-center text-[11px] uppercase tracking-wider">
-            <span className="bg-[#111111] px-3 font-medium text-zinc-500">or continue with</span>
-          </div>
-        </div>
+        {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ? (
+          <>
+            <div className="relative my-6">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-border" />
+              </div>
+              <div className="relative flex justify-center text-[11px] uppercase tracking-wider">
+                <span className="bg-card px-3 font-medium text-muted-foreground">
+                  or continue with
+                </span>
+              </div>
+            </div>
 
-        {/* Google Login wrapper */}
-        <div className="flex justify-center min-h-[44px]">
-          <GoogleLogin
-            onSuccess={handleGoogleLogin}
-            onError={() => {
-              setServerError("Google sign up was unsuccessful");
-            }}
-            theme="outline"
-            shape="rectangular"
-            size="large"
-            text="signup_with"
-          />
-        </div>
+            <div className="flex min-h-[44px] justify-center">
+              <GoogleLogin
+                onSuccess={handleGoogleLogin}
+                onError={() => {
+                  setServerError("Google sign up was unsuccessful");
+                }}
+                theme="outline"
+                shape="rectangular"
+                size="large"
+                text="signup_with"
+              />
+            </div>
+          </>
+        ) : null}
 
-        <p className="mt-7 text-center text-xs text-zinc-400">
+        <p className="mt-6 text-center text-xs text-muted-foreground">
           Already have an account?{" "}
-          <Link href="/login" className="font-medium text-white hover:underline underline-offset-4 transition">
+          <Link
+            href="/login"
+            className="font-medium text-emerald-300 underline-offset-4 transition hover:text-emerald-200 hover:underline"
+          >
             Sign In
           </Link>
         </p>

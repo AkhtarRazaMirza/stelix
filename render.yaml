@@ -55,11 +55,12 @@ services:
       - key: CORS_ORIGIN
         sync: false
 
-      # Cookies — cross-site prod frontend/API needs sameSite=none + secure.
+      # Cookies — shared parent domain for stelix.akhtarraza.in + api.stelix.akhtarraza.in
+      # uses sameSite=lax + secure=true + httpOnly=true.
       - key: COOKIE_DOMAIN
-        sync: false
+        value: .stelix.akhtarraza.in
       - key: COOKIE_SAMESITE
-        value: none
+        value: lax
       - key: COOKIE_SECURE
         value: "true"
 

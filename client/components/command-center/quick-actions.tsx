@@ -106,18 +106,19 @@ function QuickActionsComponent({
           return (
             <button
               key={action.id}
+              type="button"
               onClick={action.onSelect}
-              className="group flex flex-col gap-3 rounded-2xl border border-white/10 bg-[#111111] p-4 text-left transition-all hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
+              className="group flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 text-left transition-all hover:border-emerald-500/35 hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-zinc-300 transition group-hover:text-white">
-                <Icon className="h-4 w-4" />
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface-recessed text-muted-foreground transition group-hover:border-emerald-500/30 group-hover:text-emerald-300">
+                <Icon className="h-4 w-4" aria-hidden="true" />
               </span>
 
-              <span>
-                <span className="block text-sm font-medium text-white">
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-foreground">
                   {action.label}
                 </span>
-                <span className="mt-0.5 block text-xs text-zinc-500">
+                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                   {action.hint}
                 </span>
               </span>

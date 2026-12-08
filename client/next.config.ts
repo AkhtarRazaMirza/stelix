@@ -67,6 +67,7 @@ function contentSecurityPolicy(): string {
 }
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   async headers() {
     return [
       {

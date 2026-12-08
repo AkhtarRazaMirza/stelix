@@ -21,8 +21,13 @@ import { rateLimit } from "../middleware/rate-limit.middleware.js";
 import { securityHeaders } from "./security.js";
 import { csrfProtection, CSRF_HEADER } from "../middleware/csrf.middleware.js";
 
-export function serverConfig() {
+export interface ServerConfigOptions {
+  isShuttingDown?: () => boolean;
+}
+
+export function serverConfig(options: ServerConfigOptions = {}) {
   const app = express();
+  const shuttingDown = options.isShuttingDown ?? (() => false);
 
   // Trust the reverse proxy (Render/Vercel) so req.secure, req.ip, and the
   // rate limiter see the real client protocol and address, and secure cookies
@@ -38,11 +43,13 @@ export function serverConfig() {
   app.use(compression());
 
   app.use(requestIdMiddleware);
-  app.use(express.json());
+  app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
   app.use(
     cors({
-      origin: env.CORS_ORIGIN.split(",").map((o) => o.trim()),
+      origin: env.CORS_ORIGIN.split(",")
+        .map((o) => o.trim())
+        .filter(Boolean),
       credentials: true,
       // Allow the CSRF custom header on cross-site requests so the browser's
       // preflight succeeds. Content-Type is required for JSON request bodies.
@@ -59,6 +66,15 @@ export function serverConfig() {
   // running?" — used by Render's health check. Does NOT touch the DB so a
   // transient DB blip doesn't cause the platform to kill a healthy process.
   const liveness = (_req: express.Request, res: express.Response) => {
+    if (shuttingDown()) {
+      res.status(503).json({
+        success: false,
+        status: 503,
+        message: "server is shutting down",
+      });
+      return;
+    }
+
     res.status(200).json({
       success: true,
       status: 200,
@@ -69,9 +85,16 @@ export function serverConfig() {
   app.get("/api/live", liveness);
 
   // Readiness — answers "can this instance serve traffic?" by checking the
-  // database is reachable. Returns 503 when the DB is down so a load balancer
-  // can route away from this instance without killing it.
+  // database is reachable. Returns 503 when shutting down or when the DB is
+  // down so a load balancer can route away from this instance without killing it.
   app.get("/api/ready", async (_req, res) => {
+    if (shuttingDown()) {
+      res
+        .status(503)
+        .json({ success: false, status: 503, database: "shutting_down" });
+      return;
+    }
+
     try {
       await db.execute(sql`select 1`);
       res.status(200).json({ success: true, status: 200, database: "up" });
