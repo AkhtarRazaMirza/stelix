@@ -32,6 +32,8 @@ import {
     NotFoundError,
     UnauthorizedError,
     ValidationError,
+    hashDiagnosticId,
+    redactEmail,
 } from "../errors/app.errors.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcrypt";
@@ -125,9 +127,9 @@ export class AuthService {
         accessToken: string,
     ) {
         const cookieOptions = this.getCookieOptions(60 * 60 * 24 * 7);
-        // If issuing a shared-domain cookie (e.g. .stelix.akhtarraza.in), clear
-        // any stale host-only cookie on the API origin so browsers do not send
-        // duplicate accessToken cookies.
+        // Clear any stale host-only cookie on the API origin when issuing a
+        // shared-domain cookie so browsers never send duplicate accessToken
+        // cookies (where cookie-parser would pick the older first cookie).
         if (cookieOptions.domain) {
             const { domain: _ignored, ...hostOnlyOptions } = baseAuthCookieOptions();
             res.clearCookie(this.ACCESS_TOKEN_COOKIE_NAME, hostOnlyOptions);
@@ -138,13 +140,18 @@ export class AuthService {
             accessToken,
             cookieOptions
         );
+        logger.info("Issued auth session cookie", {
+            cookieDomainSet: Boolean(cookieOptions.domain),
+            sameSite: cookieOptions.sameSite,
+            secure: cookieOptions.secure,
+        });
     }
 
     public clearAuthCookies(res: Response) {
         // clearCookie only removes the cookie when its attributes (domain,
-        // path, secure, sameSite) match those used when setting it. Passing
-        // the same base options fixes logout in production, where a bare
-        // clearCookie() previously left the cookie in place.
+        // path, secure, sameSite) match those used when setting it. Clearing
+        // both shared-domain and host-only variants ensures logout and session
+        // invalidation always remove legacy cookies too.
         const base = baseAuthCookieOptions();
         res.clearCookie(this.ACCESS_TOKEN_COOKIE_NAME, base);
         if (base.domain) {
@@ -517,11 +524,18 @@ export class AuthService {
                 input
             );
 
-        const ticket =
-            await googleOAuth2Client.verifyIdToken({
+        let ticket;
+        try {
+            ticket = await googleOAuth2Client.verifyIdToken({
                 idToken: validatedInput.idToken,
                 audience: env.GOOGLE_OAUTH_CLIENT_ID,
             });
+        } catch (verifyError) {
+            logger.warn("Google ID token verification failed", {
+                reason: verifyError instanceof Error ? verifyError.message : "Unknown error",
+            });
+            throw new UnauthorizedError("Invalid or expired Google credential");
+        }
 
         const payload = ticket.getPayload();
 
@@ -529,8 +543,17 @@ export class AuthService {
             throw new UnauthorizedError("Invalid Google account");
         }
 
+        if (payload.email_verified === false) {
+            logger.warn("Rejected unverified Google account sign-in", {
+                subHash: hashDiagnosticId(payload.sub),
+                redactedEmail: redactEmail(payload.email),
+            });
+            throw new UnauthorizedError("Google account email is not verified");
+        }
+
         const normalizedEmail = payload.email.trim().toLowerCase();
         let user = await this.findByEmail(normalizedEmail);
+        const matchedExistingUser = Boolean(user);
 
         if (!user) {
             const [newUser] = await db
@@ -542,6 +565,7 @@ export class AuthService {
                     profileImageUrl:
                         payload.picture,
                     emailVerified: true,
+                    lastLoginAt: new Date(),
                 })
                 .returning();
 
@@ -550,32 +574,37 @@ export class AuthService {
             // Account linking: User registered via Email/Password or previously with Google.
             // Google has cryptographically verified ownership of this email.
             // Safely mark verified and update profile picture if not already set, preserving passwordHash!
+            const nextPicture = user.profileImageUrl ?? payload.picture ?? null;
             await db
                 .update(usersTable)
                 .set({
                     emailVerified: true,
-                    profileImageUrl: user.profileImageUrl ?? payload.picture,
+                    profileImageUrl: nextPicture,
                     lastLoginAt: new Date(),
                 })
                 .where(eq(usersTable.id, user.id));
+            user = {
+                ...user,
+                emailVerified: true,
+                profileImageUrl: nextPicture,
+            };
         }
 
         if (!user) {
             throw new AppError("Failed to create or retrieve Google user", 500, "GOOGLE_AUTH_FAILED");
         }
 
+        logger.info("Google OAuth identity resolved", {
+            subHash: hashDiagnosticId(payload.sub),
+            redactedEmail: redactEmail(normalizedEmail),
+            emailVerified: payload.email_verified ?? null,
+            matchedExistingUser,
+            issuedUserId: user.id,
+        });
+
         const accessToken =
             this.tokenService.generateAccessToken(
                 user.id
-            );
-
-        await db
-            .update(usersTable)
-            .set({
-                lastLoginAt: new Date(),
-            })
-            .where(
-                eq(usersTable.id, user.id)
             );
 
         return {

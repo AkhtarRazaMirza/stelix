@@ -13,7 +13,10 @@ import {
   type SectionStatus,
 } from "@/lib/api/command-center";
 import { isIntegrationAuthError } from "@/lib/api/client";
-import { invalidateCommandCenterCache } from "@/lib/api/command-center-cache";
+import {
+  invalidateCommandCenterCache,
+  registerCommandCenterCacheReset,
+} from "@/lib/api/command-center-cache";
 import type { EmailSummary } from "@/types/gmail";
 import type { EventSummary } from "@/types/calendar";
 
@@ -54,6 +57,10 @@ export interface CommandCenterState {
 // shows cached data immediately and revalidates in the background.
 const CACHE_TTL_MS = 60_000;
 let cache: { data: CommandCenterData; fetchedAt: number } | null = null;
+
+registerCommandCenterCacheReset(() => {
+  cache = null;
+});
 
 const INITIAL_INBOX: InboxState = {
   status: "loading",

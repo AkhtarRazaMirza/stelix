@@ -63,9 +63,10 @@ router.get(
 );
 
 // Protected routes
+// Logout must always clear auth cookies even if the existing accessToken is
+// expired, malformed, or signed with a rotated secret (CSRF still applies).
 router.post(
     '/logout',
-    verifyAccessToken,
     asyncHandler((req, res) => authController.logout(req, res))
 );
 

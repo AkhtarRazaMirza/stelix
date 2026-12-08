@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 export class AppError extends Error {
   readonly statusCode: number;
   readonly code: string;
@@ -134,4 +136,26 @@ export function redactSensitiveText(input: string): string {
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[REDACTED_JWT]")
     .replace(/(Bearer|Basic)\s+[A-Za-z0-9._+/=-]+/gi, "$1 [REDACTED]")
     .replace(/([?&](?:access_token|refresh_token|client_secret|code|token)=)[^&\s]+/gi, "$1[REDACTED]");
+}
+
+/**
+ * Redacts an email address for safe diagnostic logs (e.g. "al***@example.com").
+ */
+export function redactEmail(email: string | undefined | null): string {
+  if (!email) return "[none]";
+  const trimmed = email.trim();
+  const atIdx = trimmed.indexOf("@");
+  if (atIdx <= 0) return "[redacted-email]";
+  const local = trimmed.slice(0, atIdx);
+  const domain = trimmed.slice(atIdx + 1);
+  const prefix = local.slice(0, Math.min(2, local.length));
+  return `${prefix}***@${domain}`;
+}
+
+/**
+ * Produces a short non-reversible hash prefix for sensitive identifiers (e.g. Google `sub`).
+ */
+export function hashDiagnosticId(value: string | undefined | null): string {
+  if (!value) return "[none]";
+  return createHash("sha256").update(value).digest("hex").slice(0, 12);
 }

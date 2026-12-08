@@ -1,6 +1,7 @@
 import { getGroqClient } from "../config/ai.js";
 import { logger } from "../config/logger.js";
 import { IntegrationRepository } from "../repositories/integration.repository.js";
+import { CorsairService } from "./corsair.service.js";
 import { EmailService, type MappedEmail } from "./email.service.js";
 import { CalendarService } from "./calendar.service.js";
 
@@ -25,7 +26,8 @@ export class DashboardService {
   constructor(
     private readonly emailService = new EmailService(),
     private readonly calendarService = new CalendarService(),
-    private readonly integrationRepository = new IntegrationRepository()
+    private readonly integrationRepository = new IntegrationRepository(),
+    private readonly corsairService = new CorsairService()
   ) { }
 
   async getDashboardData(userId: string) {
@@ -41,12 +43,24 @@ export class DashboardService {
       ms: Date.now() - integrationsStart,
     });
 
-    const hasGmail = integrations.some(
+    const hasGmailRow = integrations.some(
       (integration) => integration.provider === "gmail"
     );
-    const hasCalendar = integrations.some(
+    const hasCalendarRow = integrations.some(
       (integration) => integration.provider === "googlecalendar"
     );
+
+    const [gmailReconnect, calendarReconnect] = await Promise.all([
+      hasGmailRow
+        ? this.corsairService.isReconnectRequired(userId, "gmail")
+        : Promise.resolve(false),
+      hasCalendarRow
+        ? this.corsairService.isReconnectRequired(userId, "googlecalendar")
+        : Promise.resolve(false),
+    ]);
+
+    const hasGmail = hasGmailRow && !gmailReconnect;
+    const hasCalendar = hasCalendarRow && !calendarReconnect;
 
     const fetchEmails = async (): Promise<MappedEmail[]> => {
       if (!hasGmail) return [];

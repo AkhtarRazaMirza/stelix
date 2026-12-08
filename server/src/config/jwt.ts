@@ -21,7 +21,7 @@ export class TokenService {
 
   public generateAccessToken(userId: string): string {
     return jwt.sign(
-      { userId },
+      { userId, sub: userId },
       env.JWT_ACCESS_TOKEN_SECRET as Secret,
       {
         algorithm: ALGORITHM,

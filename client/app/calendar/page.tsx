@@ -462,7 +462,9 @@ export default function CalendarPage() {
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 transition hover:text-emerald-200"
                 >
                   <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Connect Google Calendar in Settings
+                  {planner.googleReconnectRequired
+                    ? "Reconnect Google Calendar in Settings"
+                    : "Connect Google Calendar in Settings"}
                 </button>
               )
             )}

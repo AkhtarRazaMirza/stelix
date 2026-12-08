@@ -22,6 +22,30 @@ const PROTECTED_ROUTES = [
 
 const AUTH_ROUTES = ["/login", "/signup"];
 
+function deleteAccessTokenCookies(
+  response: NextResponse,
+  request: NextRequest
+) {
+  response.cookies.delete("accessToken");
+  const configuredDomain = process.env.COOKIE_DOMAIN?.trim();
+  const hostname = request.nextUrl.hostname.toLowerCase();
+  const sharedDomain =
+    configuredDomain ||
+    (hostname.split(".").length >= 3 &&
+    !hostname.endsWith("vercel.app") &&
+    !hostname.endsWith("onrender.com")
+      ? `.${hostname}`
+      : undefined);
+
+  if (sharedDomain) {
+    response.cookies.delete({
+      name: "accessToken",
+      path: "/",
+      domain: sharedDomain,
+    });
+  }
+}
+
 export async function middleware(request: NextRequest) {
   const rawToken = request.cookies.get("accessToken")?.value;
   const pathname = request.nextUrl.pathname;
@@ -44,7 +68,7 @@ export async function middleware(request: NextRequest) {
     }
     const response = NextResponse.redirect(loginUrl);
     if (rawToken) {
-      response.cookies.delete("accessToken");
+      deleteAccessTokenCookies(response, request);
     }
     return response;
   }
@@ -55,7 +79,7 @@ export async function middleware(request: NextRequest) {
 
   if (!hasValidSession && rawToken && isAuthRoute) {
     const response = NextResponse.next();
-    response.cookies.delete("accessToken");
+    deleteAccessTokenCookies(response, request);
     return response;
   }
 

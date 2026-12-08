@@ -28,6 +28,7 @@ const inFlightStatusPromises = new Map<
   Promise<Record<string, PluginConnectionState>>
 >();
 const reconnectRequiredMap = new Map<string, Set<IntegrationProvider>>();
+const refreshLockTail = new Map<string, Promise<void>>();
 
 function pruneStatusCache() {
   const now = Date.now();
@@ -133,7 +134,7 @@ export function classifyProviderError(
     return new IntegrationScopeMissingError(provider);
   }
 
-  // 5. Expired, revoked, or missing user OAuth refresh/access tokens
+  // 5. Expired, revoked, missing, or undecryptable user OAuth refresh/access tokens
   const isAuthExpired =
     error instanceof AuthMissingError ||
     status === 401 ||
@@ -144,6 +145,9 @@ export function classifyProviderError(
     lower.includes("[auth-missing:") ||
     lower.includes("account not found for tenant") ||
     lower.includes("no dek found for account") ||
+    lower.includes("unsupported state") ||
+    lower.includes("unable to authenticate data") ||
+    lower.includes("invalid encrypted") ||
     lower.includes("failed to obtain valid access token") ||
     lower.includes("failed to refresh access token");
   if (isAuthExpired) {
@@ -273,6 +277,8 @@ export class CorsairService {
         text.includes("account not found") ||
         text.includes("no dek found") ||
         text.includes("unsupported state") ||
+        text.includes("unable to authenticate data") ||
+        text.includes("invalid encrypted") ||
         text.includes("auth-missing")
       ) {
         this.markReconnectRequired(userId, provider);
@@ -282,12 +288,71 @@ export class CorsairService {
     }
   }
 
+  /**
+   * Checks whether Corsair's stored OAuth access token is absent or within
+   * Google's 5-minute refresh window, without triggering a network refresh.
+   */
+  private async needsTokenRefresh(
+    userId: string,
+    provider: IntegrationProvider
+  ): Promise<boolean> {
+    try {
+      const tenant = corsair.withTenant(userId) as Record<string, any>;
+      const keys = tenant[provider]?.keys;
+      if (
+        !keys ||
+        typeof keys.get_access_token !== "function" ||
+        typeof keys.get_expires_at !== "function"
+      ) {
+        return false;
+      }
+      const [accessToken, expiresAt] = await Promise.all([
+        keys.get_access_token(),
+        keys.get_expires_at(),
+      ]);
+      if (!accessToken || !expiresAt) return true;
+      const nowSec = Math.floor(Date.now() / 1000);
+      return Number(expiresAt) <= nowSec + 300;
+    } catch {
+      return false;
+    }
+  }
+
+  private async withRefreshLock<T>(
+    userId: string,
+    provider: IntegrationProvider,
+    fn: () => Promise<T>
+  ): Promise<T> {
+    const key = `${userId}:${provider}`;
+    const prev = refreshLockTail.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = prev.then(() => current, () => current);
+    refreshLockTail.set(key, tail);
+
+    try {
+      await prev.catch(() => undefined);
+      return await fn();
+    } finally {
+      release();
+      if (refreshLockTail.get(key) === tail) {
+        refreshLockTail.delete(key);
+      }
+    }
+  }
+
   async executeProviderCall<T>(
     userId: string,
     provider: IntegrationProvider,
     operation: () => Promise<T>
   ): Promise<T> {
     try {
+      const shouldSerialize = await this.needsTokenRefresh(userId, provider);
+      if (shouldSerialize) {
+        return await this.withRefreshLock(userId, provider, operation);
+      }
       return await operation();
     } catch (error) {
       const classified = classifyProviderError(provider, error);

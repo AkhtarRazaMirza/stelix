@@ -10,15 +10,29 @@ import {
 import { logger } from "../config/logger.js";
 import type { AuthRequest } from "./auth.middleware.js";
 
-function getPgErrorCode(error: unknown): string | undefined {
+interface PgErrorMeta {
+  code: string;
+  constraint?: string;
+  table?: string;
+  column?: string;
+}
+
+function getPgErrorMetadata(error: unknown): PgErrorMeta | undefined {
   if (!error || typeof error !== "object") return undefined;
-  const direct = (error as { code?: unknown }).code;
-  if (typeof direct === "string") return direct;
-  const cause = (error as { cause?: unknown }).cause;
-  if (cause && typeof cause === "object" && typeof (cause as { code?: unknown }).code === "string") {
-    return (cause as { code: string }).code;
-  }
-  return undefined;
+  const direct = error as Record<string, unknown>;
+  const cause =
+    direct.cause && typeof direct.cause === "object"
+      ? (direct.cause as Record<string, unknown>)
+      : undefined;
+  const source = typeof direct.code === "string" ? direct : cause;
+  if (!source || typeof source.code !== "string") return undefined;
+
+  return {
+    code: source.code,
+    ...(typeof source.constraint === "string" ? { constraint: source.constraint } : {}),
+    ...(typeof source.table === "string" ? { table: source.table } : {}),
+    ...(typeof source.column === "string" ? { column: source.column } : {}),
+  };
 }
 
 export function errorMiddleware(
@@ -95,13 +109,17 @@ export function errorMiddleware(
     return;
   }
 
-  const pgCode = getPgErrorCode(error);
-  if (pgCode === "42P01" || pgCode === "42703") {
-    logger.error("Database schema mismatch (missing table or column)", {
+  const pgMeta = getPgErrorMetadata(error);
+  const pgCode = pgMeta?.code;
+  if (pgCode === "42P01" || pgCode === "42703" || pgCode === "42704") {
+    logger.error("Database schema mismatch (missing table, column, or enum type)", {
       userId: authReq.userId,
       requestId: authReq.requestId,
       route: req.path,
       pgCode,
+      table: pgMeta?.table,
+      column: pgMeta?.column,
+      constraint: pgMeta?.constraint,
       error: redactSensitiveText(
         error instanceof Error ? error.message : "Unknown error"
       ),
@@ -115,6 +133,70 @@ export function errorMiddleware(
       error:
         "Database schema is out of date. Run database migrations before serving requests.",
       code: "DATABASE_MIGRATION_REQUIRED",
+    });
+    return;
+  }
+
+  if (pgCode === "23503") {
+    const isUserFk = Boolean(
+      pgMeta?.constraint?.endsWith("_user_id_users_id_fk")
+    );
+    logger.warn("Database foreign key constraint violation", {
+      userId: authReq.userId,
+      requestId: authReq.requestId,
+      route: req.path,
+      pgCode,
+      table: pgMeta?.table,
+      constraint: pgMeta?.constraint,
+      isUserFk,
+    });
+
+    if (isUserFk) {
+      res.status(401).json({
+        error: "Session user record not found. Please sign in again.",
+        code: "SESSION_INVALID",
+      });
+      return;
+    }
+
+    res.status(400).json({
+      error: "Referenced resource does not exist.",
+      code: "FOREIGN_KEY_VIOLATION",
+    });
+    return;
+  }
+
+  if (pgCode === "23505") {
+    logger.warn("Database unique constraint violation", {
+      userId: authReq.userId,
+      requestId: authReq.requestId,
+      route: req.path,
+      pgCode,
+      table: pgMeta?.table,
+      constraint: pgMeta?.constraint,
+    });
+
+    res.status(409).json({
+      error: "Resource already exists",
+      code: "CONFLICT",
+    });
+    return;
+  }
+
+  if (pgCode === "23502" || pgCode === "23514" || pgCode === "22P02") {
+    logger.warn("Database input or constraint validation error", {
+      userId: authReq.userId,
+      requestId: authReq.requestId,
+      route: req.path,
+      pgCode,
+      table: pgMeta?.table,
+      column: pgMeta?.column,
+      constraint: pgMeta?.constraint,
+    });
+
+    res.status(400).json({
+      error: "Invalid request data",
+      code: "VALIDATION_ERROR",
     });
     return;
   }

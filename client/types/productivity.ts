@@ -202,6 +202,7 @@ export interface TaskDeadlineEvent {
 
 export interface UnifiedPlannerData {
   googleConnected: boolean;
+  googleReconnectRequired?: boolean;
   googleEvents: GooglePlannerEvent[];
   personalEvents: PersonalPlannerEvent[];
   taskDeadlines: TaskDeadlineEvent[];

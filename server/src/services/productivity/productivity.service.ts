@@ -1,5 +1,7 @@
 import {
   ConflictError,
+  IntegrationAuthExpiredError,
+  IntegrationScopeMissingError,
   NotFoundError,
   ValidationError,
 } from "../../errors/app.errors.js";
@@ -884,9 +886,15 @@ export class ProductivityService {
       this.integrationRepo.getByUserId(userId),
     ]);
 
-    const hasGoogleCalendar = integrations.some(
+    const hasGoogleCalendarRow = integrations.some(
       (i) => i.provider === "googlecalendar"
     );
+    let googleReconnectRequired =
+      hasGoogleCalendarRow &&
+      typeof this.corsairService.isReconnectRequired === "function"
+        ? await this.corsairService.isReconnectRequired(userId, "googlecalendar")
+        : false;
+    let hasGoogleCalendar = hasGoogleCalendarRow && !googleReconnectRequired;
 
     let googleEvents: Array<{
       id: string;
@@ -913,8 +921,16 @@ export class ProductivityService {
           source: "google_calendar" as const,
         }));
       } catch (err) {
+        if (
+          err instanceof IntegrationAuthExpiredError ||
+          err instanceof IntegrationScopeMissingError
+        ) {
+          hasGoogleCalendar = false;
+          googleReconnectRequired = true;
+        }
         logger.warn("Could not fetch Google Calendar events for planner", {
           userId,
+          reconnectRequired: googleReconnectRequired,
           error: err instanceof Error ? err.message : "Unknown error",
         });
       }
@@ -948,6 +964,7 @@ export class ProductivityService {
 
     return {
       googleConnected: hasGoogleCalendar,
+      googleReconnectRequired,
       googleEvents,
       personalEvents,
       taskDeadlines,

@@ -1,3 +1,4 @@
+import { googleLogout } from "@react-oauth/google";
 import { apiFetch, ApiError } from "./client";
 import { invalidateCommandCenterCache } from "./command-center-cache";
 
@@ -96,6 +97,13 @@ export async function getCurrentUser() {
 
 export async function logout() {
   invalidateCommandCenterCache();
+  if (typeof window !== "undefined") {
+    try {
+      googleLogout();
+    } catch {
+      // Ignore if Google Identity Services script is not loaded
+    }
+  }
   return apiFetch<{ message: string }>("/auth/logout", {
     method: "POST",
   });

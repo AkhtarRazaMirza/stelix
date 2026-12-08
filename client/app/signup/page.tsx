@@ -65,6 +65,7 @@ export default function SignupPage() {
         password,
       });
       router.push("/command-center");
+      router.refresh();
     } catch (error) {
       setServerError(
         error instanceof ApiError
@@ -88,6 +89,7 @@ export default function SignupPage() {
 
       await loginWithGoogle(credentialResponse.credential);
       router.push("/command-center");
+      router.refresh();
     } catch (error) {
       setServerError(
         error instanceof ApiError

@@ -43,6 +43,7 @@ function LoginForm() {
       setSubmitting(true);
       await loginWithEmailPassword({ email: email.trim(), password });
       router.push(redirectUrl);
+      router.refresh();
     } catch (error) {
       setServerError(
         error instanceof ApiError
@@ -66,6 +67,7 @@ function LoginForm() {
 
       await loginWithGoogle(credentialResponse.credential);
       router.push(redirectUrl);
+      router.refresh();
     } catch (error) {
       setServerError(
         error instanceof ApiError

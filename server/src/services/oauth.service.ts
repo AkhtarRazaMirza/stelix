@@ -13,7 +13,8 @@ import type {
 
 export class OAuthService {
   constructor(
-    private readonly integrationRepository = new IntegrationRepository()
+    private readonly integrationRepository = new IntegrationRepository(),
+    private readonly corsairService = new CorsairService()
   ) {}
 
   public async getConnectUrl(userId: string, provider: IntegrationProvider) {
@@ -61,9 +62,31 @@ export class OAuthService {
 
     // Clear cached Corsair status and any prior reconnect-required flag so the
     // next GET /api/integrations call immediately reflects the new connection.
-    new CorsairService().clearReconnectRequired(userId, provider);
+    this.corsairService.clearReconnectRequired(userId, provider);
 
-    logger.info("OAuth callback completed", { userId, provider });
+    let hasRefreshToken: boolean | null = null;
+    try {
+      const tenant = corsair.withTenant(userId) as Record<string, any>;
+      const getRefresh = tenant[provider]?.keys?.get_refresh_token;
+      if (typeof getRefresh === "function") {
+        hasRefreshToken = Boolean(await getRefresh());
+      }
+    } catch {
+      hasRefreshToken = null;
+    }
+
+    if (hasRefreshToken === false) {
+      logger.warn("OAuth callback completed without persisted refresh token", {
+        userId,
+        provider,
+      });
+    }
+
+    logger.info("OAuth callback completed", {
+      userId,
+      provider,
+      hasRefreshToken,
+    });
 
     return { provider };
   }

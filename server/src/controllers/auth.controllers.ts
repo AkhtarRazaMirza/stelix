@@ -5,10 +5,18 @@ import {
   UnauthorizedError,
   NotFoundError,
   ValidationError,
+  redactEmail,
 } from "../errors/app.errors.js";
+import { countAccessTokenCookies } from "../middleware/auth.middleware.js";
 import { logger } from "../config/logger.js";
 
 const authService = new AuthService();
+
+function setAuthNoStoreHeaders(res: Response) {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  res.setHeader("Pragma", "no-cache");
+  res.vary("Cookie");
+}
 
 export class AuthController {
   public async createUserWithEmailAndPassword(req: Request, res: Response) {
@@ -19,6 +27,7 @@ export class AuthController {
 
     const result = await authService.createUserWithEmailPassword(req.body);
 
+    setAuthNoStoreHeaders(res);
     if (result.accessToken) {
       authService.setAuthCookies(res, result.accessToken);
     }
@@ -53,6 +62,7 @@ export class AuthController {
 
     const result = await authService.loginUserWithEmailPassword(req.body);
 
+    setAuthNoStoreHeaders(res);
     authService.setAuthCookies(res, result.accessToken);
 
     res.status(200).json({
@@ -61,11 +71,7 @@ export class AuthController {
   }
 
   public async getCurrentUser(req: AuthRequest, res: Response) {
-    logger.info("GET /api/auth/me", {
-      userId: req.userId,
-      requestId: req.requestId,
-      route: req.path,
-    });
+    setAuthNoStoreHeaders(res);
 
     if (!req.userId) {
       throw new UnauthorizedError("User ID not found in token");
@@ -73,8 +79,22 @@ export class AuthController {
 
     const user = await authService.getUserById(req.userId);
     if (!user) {
-      throw new NotFoundError("User not found");
+      logger.warn("GET /api/auth/me resolved unknown userId", {
+        userId: req.userId,
+        requestId: req.requestId,
+        route: req.path,
+      });
+      authService.clearAuthCookies(res);
+      throw new UnauthorizedError("Session is no longer valid. Please sign in again.");
     }
+
+    logger.info("GET /api/auth/me", {
+      userId: user.id,
+      redactedEmail: redactEmail(user.email),
+      duplicateAccessTokenCookies: countAccessTokenCookies(req.headers?.cookie) > 1,
+      requestId: req.requestId,
+      route: req.path,
+    });
 
     res.status(200).json({
       user: {
@@ -130,10 +150,12 @@ export class AuthController {
     logger.info("POST /api/auth/google", {
       requestId: (req as AuthRequest).requestId,
       route: req.path,
+      duplicateAccessTokenCookies: countAccessTokenCookies(req.headers?.cookie) > 1,
     });
 
     const result = await authService.loginUserWithGoogle(req.body);
 
+    setAuthNoStoreHeaders(res);
     authService.setAuthCookies(res, result.accessToken);
 
     res.status(200).json({
@@ -143,11 +165,14 @@ export class AuthController {
 
   public async logout(req: AuthRequest, res: Response) {
     logger.info("POST /api/auth/logout", {
-      userId: req.userId,
+      userId: req.userId ?? null,
+      hadAccessCookie: Boolean(req.cookies?.accessToken),
+      duplicateAccessTokenCookies: countAccessTokenCookies(req.headers?.cookie) > 1,
       requestId: req.requestId,
       route: req.path,
     });
 
+    setAuthNoStoreHeaders(res);
     await authService.logoutUser(res);
     res.status(200).json({ message: "Logged out successfully" });
   }

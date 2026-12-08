@@ -496,4 +496,181 @@ test.describe("Stelix Production Hardening E2E Suite", () => {
     }, apiBase);
     expect(meStatus).toBe(200);
   });
+
+  test("Google account switching from A to B via login, logout, and relogin reflects B in /api/auth/me and header UI", async ({
+    page,
+    context,
+  }) => {
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
+    let activeUser: { id: string; full_name: string; email: string } | null = null;
+
+    await context.clearCookies();
+
+    const corsHeaders = (requestOrigin: string | undefined) => ({
+      "Access-Control-Allow-Origin": requestOrigin || "http://127.0.0.1:3010",
+      "Access-Control-Allow-Credentials": "true",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, x-csrf-protection",
+      "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+    });
+
+    // Stub Google Identity Services script so <GoogleLogin> renders an interactive trigger
+    await page.route("https://accounts.google.com/gsi/client**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/javascript",
+        body: `
+          window.google = {
+            accounts: {
+              id: {
+                _cfg: null,
+                initialize(cfg) { this._cfg = cfg; },
+                renderButton(el) {
+                  if (!el) return;
+                  el.innerHTML = '<button type="button" data-testid="mock-google-btn">Continue with Google</button>';
+                  el.querySelector('button').onclick = () => {
+                    const cred = window.__TEST_GOOGLE_CREDENTIAL || 'token-a';
+                    this._cfg.callback({ credential: cred });
+                  };
+                },
+                disableAutoSelect() {},
+                prompt() {},
+                cancel() {},
+              }
+            }
+          };
+        `,
+      });
+    });
+
+    await page.route("**/api/**", async (route) => {
+      const req = route.request();
+      const origin = req.headers()["origin"];
+      const headers = corsHeaders(origin);
+
+      if (req.method() === "OPTIONS") {
+        await route.fulfill({ status: 204, headers });
+        return;
+      }
+
+      const url = req.url();
+      if (url.endsWith("/auth/google")) {
+        const body = req.postDataJSON() as { idToken?: string };
+        activeUser =
+          body.idToken === "token-b"
+            ? { id: "user-b-id", full_name: "Google Account B", email: "account-b@example.com" }
+            : { id: "user-a-id", full_name: "Stelix Test A", email: "test-a@example.com" };
+
+        const exp = Math.floor(Date.now() / 1000) + 3600;
+        const b64 = (v: unknown) =>
+          Buffer.from(JSON.stringify(v)).toString("base64url");
+        const fakeJwt = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({
+          userId: activeUser.id,
+          sub: activeUser.id,
+          exp,
+        })}.sig`;
+
+        await context.addCookies([
+          {
+            name: "accessToken",
+            value: fakeJwt,
+            url: new URL(page.url()).origin,
+          },
+        ]);
+
+        await route.fulfill({
+          status: 200,
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            user: {
+              id: activeUser.id,
+              fullName: activeUser.full_name,
+              email: activeUser.email,
+              profileImageUrl: null,
+              emailVerified: true,
+            },
+          }),
+        });
+        return;
+      }
+
+      if (url.endsWith("/auth/me")) {
+        if (!activeUser) {
+          await route.fulfill({
+            status: 401,
+            headers: { ...headers, "Content-Type": "application/json" },
+            body: '{"error":"Unauthorized"}',
+          });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ user: { ...activeUser, created_at: new Date().toISOString() } }),
+        });
+        return;
+      }
+
+      if (url.endsWith("/auth/logout")) {
+        activeUser = null;
+        await context.clearCookies();
+        await route.fulfill({
+          status: 200,
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: '{"message":"Logged out successfully"}',
+        });
+        return;
+      }
+
+      if (url.endsWith("/integrations")) {
+        await route.fulfill({
+          status: 200,
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ integrations: [] }),
+        });
+        return;
+      }
+
+      await route.fulfill({
+        status: 200,
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: "{}",
+      });
+    });
+
+    // 1. Account A signs in
+    await page.goto("/login");
+    await page.evaluate(() => {
+      (window as unknown as { __TEST_GOOGLE_CREDENTIAL?: string }).__TEST_GOOGLE_CREDENTIAL = "token-a";
+    });
+    const googleBtn = page.getByTestId("mock-google-btn");
+    await expect(googleBtn).toBeVisible({ timeout: 10_000 });
+    await googleBtn.click();
+    await page.waitForURL("**/command-center", { timeout: 15_000 });
+    const meA = await page.evaluate(async (base) => {
+      const res = await fetch(`${base}/auth/me`, { credentials: "include" });
+      return res.json();
+    }, apiBase);
+    expect(meA.user.email).toBe("test-a@example.com");
+
+    // 2. Logout and sign in as Account B in same browser
+    await page.getByRole("button", { name: /account menu/i }).click();
+    await page.getByRole("menuitem", { name: /Logout/i }).click();
+    await page.waitForURL("**/login", { timeout: 15_000 });
+
+    await page.evaluate(() => {
+      (window as unknown as { __TEST_GOOGLE_CREDENTIAL?: string }).__TEST_GOOGLE_CREDENTIAL = "token-b";
+    });
+    await expect(page.getByTestId("mock-google-btn")).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId("mock-google-btn").click();
+    await page.waitForURL("**/command-center", { timeout: 15_000 });
+
+    // 3. /api/auth/me must return B, never A
+    const meB = await page.evaluate(async (base) => {
+      const res = await fetch(`${base}/auth/me`, { credentials: "include" });
+      return res.json();
+    }, apiBase);
+    expect(meB.user.email).toBe("account-b@example.com");
+    expect(meB.user.id).toBe("user-b-id");
+    await expect(page.getByRole("button", { name: /GA account menu/i })).toBeVisible();
+  });
 });

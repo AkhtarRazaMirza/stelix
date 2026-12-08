@@ -26,6 +26,7 @@ export async function apiFetch<T>(
   let response: Response;
   try {
     response = await fetch(`${API_URL}${endpoint}`, {
+      cache: "no-store",
       ...fetchOptions,
       credentials: "include",
       headers: {
