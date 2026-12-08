@@ -465,4 +465,35 @@ test.describe("Stelix Production Hardening E2E Suite", () => {
 
     reconnected = true;
   });
+
+  test("middleware protects /command-center from unauthenticated and invalid/expired cookies while keeping valid sessions signed in", async ({
+    page,
+    context,
+  }) => {
+    // 1. Unauthenticated /command-center redirects to /login
+    await context.clearCookies();
+    await page.goto("/command-center", { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(/\/login/);
+
+    // 2. Malformed/expired accessToken cookie is rejected by middleware (no loop on /login)
+    await context.addCookies([
+      {
+        name: "accessToken",
+        value: "invalid.jwt.token",
+        url: new URL(page.url()).origin,
+      },
+    ]);
+    await page.goto("/command-center", { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(/\/login/);
+
+    // 3. Valid signup/login session accesses /command-center and authenticated API cleanly
+    await signUpFreshUser(page, "sessioncheck");
+    await expect(page).toHaveURL(/\/command-center/);
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8010/api";
+    const meStatus = await page.evaluate(async (base) => {
+      const res = await fetch(`${base}/auth/me`, { credentials: "include" });
+      return res.status;
+    }, apiBase);
+    expect(meStatus).toBe(200);
+  });
 });

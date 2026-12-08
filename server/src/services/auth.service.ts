@@ -124,11 +124,19 @@ export class AuthService {
         res: Response,
         accessToken: string,
     ) {
+        const cookieOptions = this.getCookieOptions(60 * 60 * 24 * 7);
+        // If issuing a shared-domain cookie (e.g. .stelix.akhtarraza.in), clear
+        // any stale host-only cookie on the API origin so browsers do not send
+        // duplicate accessToken cookies.
+        if (cookieOptions.domain) {
+            const { domain: _ignored, ...hostOnlyOptions } = baseAuthCookieOptions();
+            res.clearCookie(this.ACCESS_TOKEN_COOKIE_NAME, hostOnlyOptions);
+        }
         // 7 days
         res.cookie(
             this.ACCESS_TOKEN_COOKIE_NAME,
             accessToken,
-            this.getCookieOptions(60 * 60 * 24 * 7)
+            cookieOptions
         );
     }
 
@@ -137,7 +145,12 @@ export class AuthService {
         // path, secure, sameSite) match those used when setting it. Passing
         // the same base options fixes logout in production, where a bare
         // clearCookie() previously left the cookie in place.
-        res.clearCookie(this.ACCESS_TOKEN_COOKIE_NAME, baseAuthCookieOptions());
+        const base = baseAuthCookieOptions();
+        res.clearCookie(this.ACCESS_TOKEN_COOKIE_NAME, base);
+        if (base.domain) {
+            const { domain: _ignored, ...hostOnlyOptions } = base;
+            res.clearCookie(this.ACCESS_TOKEN_COOKIE_NAME, hostOnlyOptions);
+        }
     }
 
     public async createUserWithEmailPassword(input: CreateUserWithEmailPasswordInput) {
